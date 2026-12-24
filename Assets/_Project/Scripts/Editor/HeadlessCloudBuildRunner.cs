@@ -665,8 +665,14 @@ NavMeshSettings:
             CreateMarker("SPAWN_Start_Hill", spawnsRoot.transform, new Vector3(0f, 0f, -8.5f), matZimaLeto);
             CreateMarker("NPC_barni", npcsRoot.transform, new Vector3(1.6f, 0f, -5.2f), matAccentRed);
 
-            var workbench = CreateTriggerBox("PROP_Hill_Workbench", propsRoot.transform, new Vector3(-2.6f, 1.0f, -8.2f), new Vector3(2.0f, 2.0f, 1.6f));
+            CreateBox("PROP_Hill_Workbench_Visual", propsRoot.transform, new Vector3(-2.6f, 0.5f, -8.2f), new Vector3(1.8f, 1.0f, 1.0f), matKitchen, false);
+            var workbench = CreateTriggerBox("PROP_Hill_Workbench", propsRoot.transform, new Vector3(-2.6f, 1.0f, -8.2f), new Vector3(2.4f, 2.0f, 2.0f));
             workbench.AddComponent<InteractableObject>().Configure("INT_Workbench", "Открыть верстак «Заря-7» (сборка)", "", false);
+
+            CreateQuestTrigger("TRIG_Q09", triggersRoot.transform, new Vector3(7f, 0f, -6f), 1.7f, QuestIds.Q09, "T-MATH-09");
+            CreateQuestTrigger("TRIG_Q10", triggersRoot.transform, new Vector3(-7f, 0f, -6f), 1.7f, QuestIds.Q10, "T-MATH-10");
+            CreateQuestTrigger("TRIG_Q11", triggersRoot.transform, new Vector3(6f, 0f, -2.8f), 1.7f, QuestIds.Q11, "T-MATH-11");
+            CreateQuestTrigger("TRIG_Q12", triggersRoot.transform, new Vector3(-6f, 0f, -2.8f), 1.7f, QuestIds.Q12, "T-MATH-12");
 
             // L-2027-KITCHEN
             CreateBox("ENV_ZimaLeto_Entrance9_6", envRoot.transform, new Vector3(52f, 2.0f, 86f), new Vector3(6f, 4.0f, 4f), matZimaLeto, true);
@@ -740,8 +746,12 @@ NavMeshSettings:
             CreateQuestTrigger("TRIG_Q07", triggersRoot.transform, new Vector3(144f, 0f, 42f), 2.5f, QuestIds.Q07, "T-MATH-07");
             CreateQuestTrigger("TRIG_Q08", triggersRoot.transform, new Vector3(142f, 0f, 41f), 3.0f, QuestIds.Q08, "T-MATH-08");
 
+            CreateBox("PROP_Bridge_TimeJump_Visual", propsRoot.transform, new Vector3(146f, 0.7f, 39f), new Vector3(0.9f, 1.4f, 0.9f), matAccentRed, false);
             var timeJump = CreateTriggerBox("PROP_Bridge_TimeJump", propsRoot.transform, new Vector3(146f, 1.0f, 39f), new Vector3(2.4f, 2.4f, 2.4f));
             timeJump.AddComponent<InteractableObject>().Configure("INT_TimeJump", "Запустить «Зарю-7»: переход во времени", "", false);
+
+            CreateQuestTrigger("TRIG_Q13", triggersRoot.transform, new Vector3(151f, 0f, 40f), 1.8f, QuestIds.Q13, "T-MATH-13");
+            CreateQuestTrigger("TRIG_Q14", triggersRoot.transform, new Vector3(155f, 0f, 40f), 1.8f, QuestIds.Q14, "T-RUS-14");
 
             try
             {

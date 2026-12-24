@@ -42,6 +42,24 @@ namespace TimeMachine.Quests
             }
         }
 
+        public bool IsQuestOpen(string questId)
+        {
+            if (string.IsNullOrWhiteSpace(questId) || _state == null || _state.Data == null || _state.Data.quests == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _state.Data.quests.Count; i++)
+            {
+                QuestProgressEntry entry = _state.Data.quests[i];
+                if (entry != null && string.Equals(entry.questId, questId, StringComparison.Ordinal))
+                {
+                    return entry.status == QuestStatus.Available || entry.status == QuestStatus.Active;
+                }
+            }
+            return false;
+        }
+
         public bool TryStartQuest(string questId)
         {
             QuestProgressEntry entry = FindOrCreateEntry(questId);

@@ -23,6 +23,28 @@
 3. Для запуска EditMode-тестов откройте окно `Window → General → Test Runner`.
 4. Для сборки под Android выберите профиль `File → Build Profiles → Android` и нажмите **Build**.
 
+### Сборка из командной строки (headless)
+```bash
+UNITY=/home/anony/Unity/Hub/Editor/6000.6.11f1/Editor/Unity
+PROJECT="/run/media/anony/Новый том/Личное/Проект Игра/Game"
+
+# EditMode-тесты
+"$UNITY" -batchmode -nographics -projectPath "$PROJECT" \
+  -runTests -testPlatform EditMode -testResults /tmp/editmode.xml -logFile /tmp/tests.log
+
+# Пересборка сцены и UI (Scene_Okhta_DualEra)
+"$UNITY" -batchmode -nographics -quit -projectPath "$PROJECT" \
+  -executeMethod TimeMachine.Editor.HeadlessCloudBuildRunner.PopulateActiveSceneIfEmpty
+
+# Android APK (IL2CPP, ARM64, OpenGL ES 3, портрет 9:16)
+"$UNITY" -batchmode -nographics -quit -projectPath "$PROJECT" \
+  -executeMethod TimeMachine.Editor.HeadlessCloudBuildRunner.BuildAndroidApkFromCloud
+# Результат: Builds/Android/TimeMachine_Okhta.apk
+```
+Сцена `Scene_Okhta_DualEra` автоматически наполняется грейбоксом, менеджерами, персонажами и портретным UI при сборке
+(класс `HeadlessCloudBuildRunner`). Для Android-сборки в редакторе должен быть установлен модуль **Android Build Support**
+(SDK/NDK/OpenJDK).
+
 ## 📁 Структура проекта
 - `Assets/_Project/Scripts/Core` — базовые менеджеры, шина событий, сохранения.
 - `Assets/_Project/Scripts/Data` — сериализация JSON-данных и локализация.

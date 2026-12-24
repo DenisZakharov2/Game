@@ -46,6 +46,11 @@ namespace TimeMachine.Gameplay
                 return;
             }
 
+            if (_questRunner != null && !_questRunner.IsQuestOpen(questId))
+            {
+                return;
+            }
+
             _triggeredInSession = true;
             if (_questRunner != null)
             {
