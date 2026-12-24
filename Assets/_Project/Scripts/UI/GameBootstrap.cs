@@ -63,7 +63,17 @@ namespace TimeMachine.UI
             _questRunner = new QuestRunner(_database, _gameState, _inventorySystem, _loreJournal, _saveSystem);
             _questRunner.Initialize();
 
+            GameEventBus.OnTaskCompleted += HandleTaskCompleted;
+            GameEventBus.OnQuestStateChanged += HandleQuestStateChanged;
+
             BindAllSystems();
+            RefreshHud();
+        }
+
+        private void OnDestroy()
+        {
+            GameEventBus.OnTaskCompleted -= HandleTaskCompleted;
+            GameEventBus.OnQuestStateChanged -= HandleQuestStateChanged;
         }
 
         private void Start()
@@ -169,6 +179,102 @@ namespace TimeMachine.UI
             if (epilogueSummaryPresenter != null)
             {
                 epilogueSummaryPresenter.BindSystems(_gameState, _loreJournal, freeRoamController, journalPresenter, _saveSystem);
+            }
+
+            QuestTrigger[] triggers = FindObjectsByType<QuestTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < triggers.Length; i++)
+            {
+                if (triggers[i] != null)
+                {
+                    triggers[i].BindQuestRunner(_questRunner);
+                }
+            }
+
+            InteractableObject[] interactables = FindObjectsByType<InteractableObject>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < interactables.Length; i++)
+            {
+                InteractableObject interactable = interactables[i];
+                if (interactable == null) continue;
+                if (string.Equals(interactable.InteractionId, "INT_Workbench", System.StringComparison.Ordinal))
+                {
+                    interactable.OnInteracted += HandleWorkbenchInteraction;
+                }
+                else if (string.Equals(interactable.InteractionId, "INT_TimeJump", System.StringComparison.Ordinal))
+                {
+                    interactable.OnInteracted += HandleTimeJumpInteraction;
+                }
+            }
+        }
+
+        private void HandleWorkbenchInteraction()
+        {
+            if (assemblyWorkbenchPresenter != null)
+            {
+                assemblyWorkbenchPresenter.OpenWorkbench();
+            }
+        }
+
+        private void HandleTimeJumpInteraction()
+        {
+            if (timeJumpTransitionPresenter != null && eraSwitcher != null)
+            {
+                EraLayerId targetEra = eraSwitcher.CurrentEra == EraLayerId.Era1950 ? EraLayerId.Era2027 : EraLayerId.Era1950;
+                timeJumpTransitionPresenter.OpenJumpConfirmation(targetEra);
+            }
+        }
+
+        private void HandleTaskCompleted(string taskId, bool solvedNormally)
+        {
+            if (_database == null || _questRunner == null || string.IsNullOrWhiteSpace(taskId))
+            {
+                return;
+            }
+
+            if (!_database.TryGetTask(taskId, out TaskData task) || task == null || string.IsNullOrWhiteSpace(task.questId))
+            {
+                return;
+            }
+
+            string questId = task.questId;
+            bool completedNow = _questRunner.CompleteQuest(questId);
+            if (!completedNow)
+            {
+                return;
+            }
+
+            RefreshHud();
+
+            if (string.Equals(questId, QuestIds.Q24, System.StringComparison.Ordinal))
+            {
+                if (freeRoamController != null)
+                {
+                    freeRoamController.ActivateFreeRoam();
+                }
+                if (epilogueSummaryPresenter != null)
+                {
+                    epilogueSummaryPresenter.ShowEpilogue();
+                }
+            }
+        }
+
+        private void HandleQuestStateChanged(string questId)
+        {
+            RefreshHud();
+        }
+
+        private void RefreshHud()
+        {
+            if (hudPresenter == null)
+            {
+                return;
+            }
+            if (_gameState != null && _gameState.Data != null)
+            {
+                hudPresenter.SetXpValue(_gameState.Data.totalXp);
+            }
+            if (_questRunner != null)
+            {
+                hudPresenter.SetQuestObjective(_questRunner.GetCurrentObjectiveText());
             }
         }
 

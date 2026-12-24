@@ -665,6 +665,9 @@ NavMeshSettings:
             CreateMarker("SPAWN_Start_Hill", spawnsRoot.transform, new Vector3(0f, 0f, -8.5f), matZimaLeto);
             CreateMarker("NPC_barni", npcsRoot.transform, new Vector3(1.6f, 0f, -5.2f), matAccentRed);
 
+            var workbench = CreateTriggerBox("PROP_Hill_Workbench", propsRoot.transform, new Vector3(-2.6f, 1.0f, -8.2f), new Vector3(2.0f, 2.0f, 1.6f));
+            workbench.AddComponent<InteractableObject>().Configure("INT_Workbench", "Открыть верстак «Заря-7» (сборка)", "", false);
+
             // L-2027-KITCHEN
             CreateBox("ENV_ZimaLeto_Entrance9_6", envRoot.transform, new Vector3(52f, 2.0f, 86f), new Vector3(6f, 4.0f, 4f), matZimaLeto, true);
             CreateMarker("SPAWN_Exit_ZimaLeto", spawnsRoot.transform, new Vector3(52f, 0f, 83.2f), matZimaLeto);
@@ -736,6 +739,9 @@ NavMeshSettings:
 
             CreateQuestTrigger("TRIG_Q07", triggersRoot.transform, new Vector3(144f, 0f, 42f), 2.5f, QuestIds.Q07, "T-MATH-07");
             CreateQuestTrigger("TRIG_Q08", triggersRoot.transform, new Vector3(142f, 0f, 41f), 3.0f, QuestIds.Q08, "T-MATH-08");
+
+            var timeJump = CreateTriggerBox("PROP_Bridge_TimeJump", propsRoot.transform, new Vector3(146f, 1.0f, 39f), new Vector3(2.4f, 2.4f, 2.4f));
+            timeJump.AddComponent<InteractableObject>().Configure("INT_TimeJump", "Запустить «Зарю-7»: переход во времени", "", false);
 
             try
             {

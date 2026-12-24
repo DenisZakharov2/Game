@@ -20,6 +20,25 @@ namespace TimeMachine.Gameplay
         public string PromptLabel => promptLabel;
         public bool CanInteract => !singleUse || !_used;
 
+        private void Awake()
+        {
+            Collider[] colliders = GetComponents<Collider>();
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] != null && colliders[i].isTrigger)
+                {
+                    return;
+                }
+            }
+
+            // Гарантируем зону взаимодействия вокруг объекта, даже если у него есть твёрдый коллайдер.
+            Vector3 scale = transform.lossyScale;
+            float maxScale = Mathf.Max(0.001f, Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z))));
+            SphereCollider trigger = gameObject.AddComponent<SphereCollider>();
+            trigger.isTrigger = true;
+            trigger.radius = 2.2f / maxScale;
+        }
+
         public void Configure(string id, string prompt, string taskId, bool isSingleUse)
         {
             interactionId = id;
