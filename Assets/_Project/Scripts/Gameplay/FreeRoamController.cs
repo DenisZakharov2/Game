@@ -1,127 +1,201 @@
-using System.Collections;
-using System.Collections.Generic;
+﻿using System;
 using UnityEngine;
 using TimeMachine.Core;
+using TimeMachine.Data;
+using TimeMachine.Education;
 
 namespace TimeMachine.Gameplay
 {
+    [Serializable]
+    public struct FreeRoamPointOfInterest
+    {
+        public string locationId;
+        public string loreId;
+        public string title;
+        public Vector3 worldPosition;
+        public float triggerRadius;
+        public bool inspectedInSession;
+    }
+
     public class FreeRoamController : MonoBehaviour
     {
-        [Header("POI Scanning Settings")]
-        [SerializeField] private float scanInterval = 0.25f;
-        [SerializeField] private float maxInteractionDistance = 3.0f;
-        [SerializeField] private float maxScanRadius = 20.0f;
-
-        [Header("References")]
+        [Header("Free Roam District Exploration (Post Q-24)")]
         [SerializeField] private Transform playerTransform;
+        [SerializeField] private FreeRoamPointOfInterest[] pointsOfInterest;
+        [SerializeField] private float scanInterval = 0.15f;
 
-        private readonly List<Transform> poiList = new List<Transform>();
-        private Transform currentNearestPoi;
-        private float nextScanTime;
-        private bool isScanningActive = true;
+        private GameState _gameState;
+        private ContentDatabase _database;
+        private LoreJournal _loreJournal;
+        private TaskGenerator _taskGenerator;
+        private SaveSystem _saveSystem;
 
-        private void Start()
+        private bool _isFreeRoamActive;
+        private float _scanTimer;
+        private int _focusedIndex = -1;
+        private int _mathSeedCounter = 100;
+        private int _rusSeedCounter = 200;
+
+        public event Action<FreeRoamPointOfInterest> OnPointOfInterestFocused;
+        public event Action OnPointOfInterestCleared;
+        public event Action<GeneratedTaskInstance> OnPracticeTaskGenerated;
+
+        public bool IsFreeRoamActive => _isFreeRoamActive;
+
+        public void BindSystems(
+            GameState state,
+            ContentDatabase database,
+            LoreJournal loreJournal,
+            TaskGenerator generator,
+            SaveSystem saveSystem)
         {
-            ValidateDependencies();
+            _gameState = state;
+            _database = database;
+            _loreJournal = loreJournal;
+            _taskGenerator = generator;
+            _saveSystem = saveSystem;
         }
 
-        public void Initialize(Transform targetPlayer)
+        public void SetPlayerTransform(Transform player)
         {
-            playerTransform = targetPlayer;
+            playerTransform = player;
         }
 
-        private void ValidateDependencies()
+        public void ConfigurePointsOfInterest(FreeRoamPointOfInterest[] pois)
         {
-            if (playerTransform == null)
+            pointsOfInterest = pois;
+        }
+
+        public void ActivateFreeRoam()
+        {
+            _isFreeRoamActive = true;
+            if (_gameState != null && _gameState.Data != null)
             {
-#if UNITY_EDITOR
-                Debug.LogWarning("[TimeMachine] [FreeRoamController] playerTransform не назначен. Поиск игрока по тегу в Editor fallback.", this);
-                GameObject playerObj = GameObject.FindWithTag("Player");
-                if (playerObj != null) playerTransform = playerObj.transform;
-#else
-                Debug.LogError("[TimeMachine] [FreeRoamController] КРИТИЧЕСКАЯ ОШИБКА: playerTransform не установлена!", this);
-#endif
+                _gameState.Data.isStoryCompleted = true;
+                if (_saveSystem != null)
+                {
+                    _saveSystem.Save(_gameState.Data);
+                }
+            }
+            if (AudioManager.Instance != null)
+            {
+                AudioManager.Instance.PlaySfx("SFX-75");
             }
         }
 
-        public void RegisterPOI(Transform poi)
+        public bool InspectPointOfInterestByIndex(int index)
         {
-            if (poi != null && !poiList.Contains(poi))
+            if (pointsOfInterest == null || index < 0 || index >= pointsOfInterest.Length)
             {
-                poiList.Add(poi);
+                return false;
             }
+
+            FreeRoamPointOfInterest poi = pointsOfInterest[index];
+            if (_loreJournal != null && !string.IsNullOrEmpty(poi.loreId))
+            {
+                if (_database != null && _database.TryGetLoreCard(poi.loreId, out LoreCardData card))
+                {
+                    if (!_loreJournal.IsCardVerified(card))
+                    {
+                        return false;
+                    }
+                    _loreJournal.TryUnlockCard(poi.loreId);
+                }
+            }
+
+            if (!poi.inspectedInSession)
+            {
+                poi.inspectedInSession = true;
+                pointsOfInterest[index] = poi;
+                if (_gameState != null)
+                {
+                    _gameState.AddXp(10);
+                }
+            }
+
+            return true;
         }
 
-        public void UnregisterPOI(Transform poi)
+        public bool TryStartMathPracticeTask(out GeneratedTaskInstance instance)
         {
-            if (poi != null && poiList.Contains(poi))
+            instance = null;
+            if (_database == null || _taskGenerator == null)
             {
-                poiList.Remove(poi);
+                return false;
             }
+            int tplIndex = (_mathSeedCounter % 10) + 1;
+            string tplId = tplIndex < 10 ? $"TPL-MATH-0{tplIndex}" : $"TPL-MATH-{tplIndex}";
+            _mathSeedCounter++;
+
+            if (_database.TryGetTemplate(tplId, out TemplateData tpl))
+            {
+                instance = _taskGenerator.GenerateFromTemplate(tpl, _mathSeedCounter);
+                OnPracticeTaskGenerated?.Invoke(instance);
+                return instance != null;
+            }
+            return false;
         }
 
-        public void SetScanningActive(bool active)
+        public bool TryStartRussianPracticeTask(out GeneratedTaskInstance instance)
         {
-            isScanningActive = active;
-            if (!active)
+            instance = null;
+            if (_database == null || _taskGenerator == null)
             {
-                currentNearestPoi = null;
+                return false;
             }
+            int tplIndex = (_rusSeedCounter % 10) + 1;
+            string tplId = tplIndex < 10 ? $"TPL-RUS-0{tplIndex}" : $"TPL-RUS-{tplIndex}";
+            _rusSeedCounter++;
+
+            if (_database.TryGetTemplate(tplId, out TemplateData tpl))
+            {
+                instance = _taskGenerator.GenerateFromTemplate(tpl, _rusSeedCounter);
+                OnPracticeTaskGenerated?.Invoke(instance);
+                return instance != null;
+            }
+            return false;
         }
 
         private void Update()
         {
-            if (!isScanningActive || playerTransform == null || poiList.Count == 0) return;
-
-            if (Time.time >= nextScanTime)
+            if (!_isFreeRoamActive || playerTransform == null || pointsOfInterest == null || pointsOfInterest.Length == 0)
             {
-                nextScanTime = Time.time + scanInterval;
-                ScanPointsOfInterest();
+                return;
             }
-        }
 
-        private void ScanPointsOfInterest()
-        {
-            Transform nearest = null;
-            float minSqrDistance = maxInteractionDistance * maxInteractionDistance;
-            float maxScanSqrDistance = maxScanRadius * maxScanRadius;
+            _scanTimer += Time.deltaTime;
+            if (_scanTimer < scanInterval)
+            {
+                return;
+            }
+            _scanTimer = 0f;
 
             Vector3 playerPos = playerTransform.position;
+            int nearestIndex = -1;
+            float bestDistSqr = float.MaxValue;
 
-            for (int i = poiList.Count - 1; i >= 0; i--)
+            for (int i = 0; i < pointsOfInterest.Length; i++)
             {
-                Transform poi = poiList[i];
-                if (poi == null)
+                float r = pointsOfInterest[i].triggerRadius > 0f ? pointsOfInterest[i].triggerRadius : 3.0f;
+                float distSqr = (playerPos - pointsOfInterest[i].worldPosition).sqrMagnitude;
+                if (distSqr <= r * r && distSqr < bestDistSqr)
                 {
-                    poiList.RemoveAt(i);
-                    continue;
-                }
-
-                Vector3 diff = poi.position - playerPos;
-                float sqrDist = diff.sqrMagnitude;
-
-                // Ранний выход по максимальной дистанции
-                if (sqrDist > maxScanSqrDistance) continue;
-
-                if (sqrDist < minSqrDistance)
-                {
-                    minSqrDistance = sqrDist;
-                    nearest = poi;
+                    bestDistSqr = distSqr;
+                    nearestIndex = i;
                 }
             }
 
-            if (currentNearestPoi != nearest)
+            if (nearestIndex != _focusedIndex)
             {
-                currentNearestPoi = nearest;
-                OnNearestPoiChanged(currentNearestPoi);
-            }
-        }
-
-        private void OnNearestPoiChanged(Transform newPoi)
-        {
-            if (newPoi != null)
-            {
-                Debug.Log($"[TimeMachine] [FreeRoamController] Обнаружена ближайшая точка интереса: {newPoi.name}");
+                _focusedIndex = nearestIndex;
+                if (_focusedIndex >= 0)
+                {
+                    OnPointOfInterestFocused?.Invoke(pointsOfInterest[_focusedIndex]);
+                }
+                else
+                {
+                    OnPointOfInterestCleared?.Invoke();
+                }
             }
         }
     }

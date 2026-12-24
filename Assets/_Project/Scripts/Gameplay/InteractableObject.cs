@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
 using TimeMachine.Core;
 
 namespace TimeMachine.Gameplay
@@ -12,6 +13,8 @@ namespace TimeMachine.Gameplay
         [SerializeField] private bool singleUse = true;
 
         private bool _used;
+
+        public event Action OnInteracted;
 
         public string InteractionId => interactionId;
         public string PromptLabel => promptLabel;
@@ -56,6 +59,8 @@ namespace TimeMachine.Gameplay
             {
                 GameEventBus.RaiseTaskRequested(linkedTaskId);
             }
+
+            OnInteracted?.Invoke();
         }
 
         private void OnTriggerEnter(Collider other)

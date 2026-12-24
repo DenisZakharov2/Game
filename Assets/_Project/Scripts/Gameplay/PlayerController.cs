@@ -6,116 +6,161 @@ namespace TimeMachine.Gameplay
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController : MonoBehaviour
     {
-        [Header("Movement Settings")]
-        [SerializeField] private float moveSpeed = 4.5f;
-        [SerializeField] private float rotationSpeed = 10f;
-        [SerializeField] private float gravity = -9.81f;
+        [Header("Movement Settings (9:16 Portrait)")]
+        [SerializeField] private float walkSpeed = GameConstants.GameplayTuning.WalkSpeed;
+        [SerializeField] private float runSpeed = GameConstants.GameplayTuning.RunSpeed;
+        [SerializeField] private float rotationSmoothSpeed = 12f;
+        [SerializeField] private float gravity = -18f;
+        [SerializeField] private float stepFootstepInterval = 0.48f;
 
-        [Header("Explicit References")]
+        [Header("References")]
+        [SerializeField] private TouchInput touchInput;
         [SerializeField] private Transform cameraTransform;
 
-        private CharacterController characterController;
-        private Vector3 velocity;
-        private Vector2 inputVector;
-        private bool isControlEnabled = true;
+        private CharacterController _controller;
+        private float _verticalVelocity;
+        private float _footstepTimer;
+        private bool _movementLocked;
+        private SurfaceType _currentSurface = SurfaceType.Asphalt;
+
+        public bool IsMovementLocked
+        {
+            get => _movementLocked;
+            set => _movementLocked = value;
+        }
 
         private void Awake()
         {
-            characterController = GetComponent<CharacterController>();
+            _controller = GetComponent<CharacterController>();
+            _controller.slopeLimit = 35f;
+            _controller.stepOffset = 0.35f;
+            ResolveReferences();
         }
 
         private void Start()
         {
-            ValidateDependencies();
+            ResolveReferences();
         }
 
-        /// <summary>
-        /// Явное связывание зависимостей без вызовов Find в runtime.
-        /// </summary>
-        public void Initialize(Transform targetCameraTransform)
+        private void ResolveReferences()
         {
-            cameraTransform = targetCameraTransform;
-        }
-
-        private void ValidateDependencies()
-        {
-            if (cameraTransform == null)
+            if (touchInput == null)
             {
-#if UNITY_EDITOR
-                Debug.LogWarning("[PlayerController] cameraTransform не назначен вручную! Используется fallback для редактора.", this);
-                if (Camera.main != null) cameraTransform = Camera.main.transform;
-#else
-                Debug.LogError("[PlayerController] КРИТИЧЕСКАЯ ОШИБКА: cameraTransform не проинициализирован!", this);
-#endif
+                touchInput = FindAnyObjectByType<TouchInput>();
+            }
+            if (cameraTransform == null && Camera.main != null)
+            {
+                cameraTransform = Camera.main.transform;
             }
         }
 
-        public void SetInputVector(Vector2 input)
+        private void OnEnable()
         {
-            inputVector = input;
+            GameEventBus.OnPlayerTeleported += HandleTeleport;
         }
 
-        public void SetControlEnabled(bool enabled)
+        private void OnDisable()
         {
-            isControlEnabled = enabled;
-            if (!enabled)
-            {
-                inputVector = Vector2.zero;
-            }
+            GameEventBus.OnPlayerTeleported -= HandleTeleport;
+        }
+
+        public void SetCameraTransform(Transform camTransform)
+        {
+            cameraTransform = camTransform;
+        }
+
+        public void SetTouchInput(TouchInput input)
+        {
+            touchInput = input;
+        }
+
+        public void SetSurface(SurfaceType surface)
+        {
+            _currentSurface = surface;
+        }
+
+        private void HandleTeleport(Vector3 targetPosition, float targetYaw)
+        {
+            _controller.enabled = false;
+            transform.position = targetPosition;
+            transform.rotation = Quaternion.Euler(0f, targetYaw, 0f);
+            _verticalVelocity = 0f;
+            _controller.enabled = true;
         }
 
         private void Update()
         {
-            if (!isControlEnabled) return;
-
-            ApplyGravity();
-            MovePlayer();
-        }
-
-        private void MovePlayer()
-        {
-            if (inputVector.sqrMagnitude < 0.01f || cameraTransform == null) return;
-
-            Vector3 forward = cameraTransform.forward;
-            Vector3 right = cameraTransform.right;
-
-            forward.y = 0f;
-            right.y = 0f;
-
-            forward.Normalize();
-            right.Normalize();
-
-            Vector3 moveDirection = (forward * inputVector.y + right * inputVector.x).normalized;
-
-            if (moveDirection.sqrMagnitude > 0.001f)
+            if (!_controller.enabled)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
-                characterController.Move(moveDirection * (moveSpeed * Time.deltaTime));
-            }
-        }
-
-        private void ApplyGravity()
-        {
-            if (characterController.isGrounded && velocity.y < 0)
-            {
-                velocity.y = -2f;
+                return;
             }
 
-            velocity.y += gravity * Time.deltaTime;
-            characterController.Move(velocity * Time.deltaTime);
-        }
+            if (cameraTransform == null && Camera.main != null)
+            {
+                cameraTransform = Camera.main.transform;
+            }
 
-        /// <summary>
-        /// Безопасная телепортация персонажа с временным отключением CharacterController.
-        /// </summary>
-        public void TeleportTo(Vector3 position, Quaternion rotation)
-        {
-            characterController.enabled = false;
-            transform.position = position;
-            transform.rotation = rotation;
-            velocity = Vector3.zero;
-            characterController.enabled = true;
+            if (_controller.isGrounded && _verticalVelocity < 0f)
+            {
+                _verticalVelocity = -2f;
+            }
+            _verticalVelocity += gravity * Time.deltaTime;
+
+            Vector2 moveInput = Vector2.zero;
+            if (!_movementLocked && touchInput != null)
+            {
+                moveInput = touchInput.MoveAxis;
+            }
+
+            float inputMagnitude = Mathf.Clamp01(moveInput.magnitude);
+            Vector3 moveDirection = Vector3.zero;
+
+            if (inputMagnitude > 0.05f)
+            {
+                Vector3 forward = Vector3.forward;
+                Vector3 right = Vector3.right;
+
+                if (cameraTransform != null)
+                {
+                    forward = cameraTransform.forward;
+                    forward.y = 0f;
+                    if (forward.sqrMagnitude > 0.0001f)
+                    {
+                        forward.Normalize();
+                    }
+                    right = cameraTransform.right;
+                    right.y = 0f;
+                    if (right.sqrMagnitude > 0.0001f)
+                    {
+                        right.Normalize();
+                    }
+                }
+
+                moveDirection = (forward * moveInput.y + right * moveInput.x).normalized;
+                Quaternion targetRot = Quaternion.LookRotation(moveDirection, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothSpeed * Time.deltaTime);
+
+                float currentSpeed = inputMagnitude > 0.72f ? runSpeed : walkSpeed;
+                Vector3 velocity = moveDirection * (currentSpeed * inputMagnitude);
+                velocity.y = _verticalVelocity;
+                _controller.Move(velocity * Time.deltaTime);
+
+                _footstepTimer += Time.deltaTime * (inputMagnitude > 0.72f ? 1.35f : 1.0f);
+                if (_footstepTimer >= stepFootstepInterval)
+                {
+                    _footstepTimer = 0f;
+                    if (AudioManager.Instance != null)
+                    {
+                        AudioManager.Instance.PlayFootstep(_currentSurface);
+                    }
+                }
+            }
+            else
+            {
+                _footstepTimer = stepFootstepInterval * 0.7f;
+                Vector3 gravityOnly = new Vector3(0f, _verticalVelocity, 0f);
+                _controller.Move(gravityOnly * Time.deltaTime);
+            }
         }
     }
 }

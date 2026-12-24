@@ -1,5 +1,4 @@
 using UnityEngine;
-using TimeMachine.Data;
 
 namespace TimeMachine.Gameplay
 {
@@ -18,6 +17,7 @@ namespace TimeMachine.Gameplay
         [SerializeField] private int activeEra = 2027;
 
         [Header("Animation & LookAt")]
+        [SerializeField] private EraSwitcher eraSwitcher;
         [SerializeField] private Animator animator;
         [SerializeField] private Transform playerTransform;
         [SerializeField] private float turnSpeed = 5f;
@@ -29,6 +29,7 @@ namespace TimeMachine.Gameplay
         {
             interactable = GetComponent<InteractableObject>();
             if (animator == null) animator = GetComponent<Animator>();
+            if (eraSwitcher == null) eraSwitcher = FindAnyObjectByType<EraSwitcher>();
         }
 
         private void Start()
@@ -69,13 +70,10 @@ namespace TimeMachine.Gameplay
 
         private void TriggerNpcInteraction()
         {
-            if (GameState.Instance != null && GameState.Instance.CurrentData != null)
+            if (eraSwitcher != null && (int)eraSwitcher.CurrentEra != activeEra)
             {
-                if (GameState.Instance.CurrentData.currentEra != activeEra)
-                {
-                    Debug.Log($"[TimeMachine] [NpcDialogController] {npcNameRu} недоступен в эпохе {GameState.Instance.CurrentData.currentEra}. Нужна эпоха {activeEra}.");
-                    return;
-                }
+                Debug.Log($"[TimeMachine] [NpcDialogController] {npcNameRu} недоступен в эпохе {(int)eraSwitcher.CurrentEra}. Нужна эпоха {activeEra}.");
+                return;
             }
 
             if (animator != null)

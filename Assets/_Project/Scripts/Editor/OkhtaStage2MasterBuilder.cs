@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEngine;
+using TimeMachine.Editor;
 
 namespace TimeMachine.EditorTools
 {
@@ -24,9 +25,12 @@ namespace TimeMachine.EditorTools
             OkhtaEnvironmentPrefabBuilder.BuildEnvironmentPrefabsAndMaterials();
 
             // 4. Сборка игровой сцены Scene_Okhta_DualEra
-            OkhtaGreyboxSceneBuilder.BuildOkhtaScene();
+            OkhtaGreyboxSceneBuilder.BuildGreyboxScene();
 
-            // 5. Запуск валидатора готовности
+            // 5. Настройка акварельного URP Volume
+            OkhtaURPSettingsConfigurer.ConfigureURPSettings();
+
+            // 6. Запуск валидатора готовности
             OkhtaFullGameValidator.ValidateFullGame();
 
             Debug.Log("[TimeMachine] === ЭТАП 2 УСПЕШНО СОБРАН И ВАЛИДИРОВАН ===");

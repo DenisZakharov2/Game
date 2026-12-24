@@ -1,116 +1,100 @@
-using System.Collections.Generic;
-using UnityEngine;
+﻿using System;
+using TimeMachine.Core;
 
 namespace TimeMachine.Data
 {
-    public class GameState : MonoBehaviour
+    public class GameState
     {
-        public static GameState Instance { get; private set; }
+        public SaveDataV1 Data { get; private set; }
 
-        public SaveDataV1 CurrentData { get; private set; }
-        private SaveSystem _saveSystem;
-
-        private void Awake()
+        public GameState(SaveDataV1 initialData = null)
         {
-            if (Instance == null)
-            {
-                Instance = this;
-                DontDestroyOnLoad(gameObject);
-                InitializeState();
-            }
-            else
-            {
-                Destroy(gameObject);
-            }
+            Data = initialData ?? CreateNewDefaultState();
+            EnsureInitialized();
         }
 
-        public void InitializeState()
+        public static SaveDataV1 CreateNewDefaultState()
         {
-            _saveSystem = new SaveSystem();
-            CurrentData = _saveSystem.LoadOrCreateDefault();
-            if (CurrentData == null)
+            var data = new SaveDataV1
             {
-                CurrentData = CreateNewDefaultState();
-            }
-        }
-
-        public SaveDataV1 CreateNewDefaultState()
-        {
-            SaveDataV1 data = new SaveDataV1
-            {
-                schemaVersion = SaveSystem.CURRENT_SCHEMA_VERSION,
-                currentQuestId = "q_2027_01",
-                currentEra = 2027,
-                playerXP = 0,
+                schemaVersion = GameConstants.GameplayTuning.CurrentSaveSchemaVersion,
+                savedAtIsoUtc = DateTime.UtcNow.ToString("o"),
                 totalXp = 0,
                 isZarya7Assembled = false,
                 isStoryCompleted = false,
                 lessonFreeModeEnabled = false,
-                activeCompanionId = "barni",
-                quests = new List<QuestProgressEntry>(),
-                skills = new List<SkillProgressEntry>(),
-                inventory = new List<string>(),
-                unlockedLoreIds = new List<string>(),
-                completedQuestIds = new List<string>(),
-                attempts = new List<string>()
+                currentEra = "2027",
+                activeCompanionId = GameConstants.CharacterIds.Sasha
             };
-            SaveSystem.Save(data);
+
+            for (int i = 0; i < QuestIds.OrderedChain.Length; i++)
+            {
+                data.quests.Add(new QuestProgressEntry
+                {
+                    questId = QuestIds.OrderedChain[i],
+                    status = i == 0 ? QuestStatus.Available : QuestStatus.Locked
+                });
+            }
+
+            foreach (SkillBranch branch in Enum.GetValues(typeof(SkillBranch)))
+            {
+                data.skills.Add(new SkillLevelEntry { branch = branch, level = 0 });
+            }
+
             return data;
         }
 
-        public void SaveCurrentState()
+        private void EnsureInitialized()
         {
-            if (CurrentData != null)
+            if (Data.quests == null) Data.quests = new System.Collections.Generic.List<QuestProgressEntry>();
+            if (Data.skills == null) Data.skills = new System.Collections.Generic.List<SkillLevelEntry>();
+            if (Data.inventory == null) Data.inventory = new System.Collections.Generic.List<InventoryItemEntry>();
+            if (Data.unlockedLoreIds == null) Data.unlockedLoreIds = new System.Collections.Generic.List<string>();
+            if (Data.attempts == null) Data.attempts = new System.Collections.Generic.List<AttemptRecord>();
+
+            foreach (SkillBranch branch in Enum.GetValues(typeof(SkillBranch)))
             {
-                SaveSystem.Save(CurrentData);
+                bool found = false;
+                for (int i = 0; i < Data.skills.Count; i++)
+                {
+                    if (Data.skills[i].branch == branch) { found = true; break; }
+                }
+                if (!found) Data.skills.Add(new SkillLevelEntry { branch = branch, level = 0 });
             }
         }
 
-        public void AddXP(int amount)
+        public void AddXp(int amount)
         {
-            if (CurrentData == null) return;
-            CurrentData.playerXP += amount;
-            CurrentData.totalXp += amount;
-            SaveCurrentState();
+            if (amount <= 0) return;
+            Data.totalXp += amount;
+            GameEventBus.RaiseXpChanged(amount, Data.totalXp);
         }
 
-        public void SetCurrentQuest(string questId)
+        public int GetSkillLevel(SkillBranch branch)
         {
-            if (CurrentData == null) return;
-            CurrentData.currentQuestId = questId;
-            SaveCurrentState();
-        }
-
-        public void SetCurrentEra(int era)
-        {
-            if (CurrentData == null) return;
-            CurrentData.currentEra = era;
-            SaveCurrentState();
-        }
-
-        public void AddInventoryItem(string itemId)
-        {
-            if (CurrentData == null || string.IsNullOrEmpty(itemId)) return;
-            if (!CurrentData.inventory.Contains(itemId))
+            for (int i = 0; i < Data.skills.Count; i++)
             {
-                CurrentData.inventory.Add(itemId);
-                SaveCurrentState();
+                if (Data.skills[i].branch == branch) return Data.skills[i].level;
             }
+            return 0;
         }
 
-        public void UpdateSkillProgress(string skillId, int level)
+        public bool TryUpgradeSkill(SkillBranch branch, int xpCost = GameConstants.GameplayTuning.XpPerSkillLevel)
         {
-            if (CurrentData == null || string.IsNullOrEmpty(skillId)) return;
-            var entry = CurrentData.skills.Find(s => s.skillId == skillId);
-            if (entry != null)
+            if (Data.totalXp < xpCost) return false;
+            for (int i = 0; i < Data.skills.Count; i++)
             {
-                entry.level = level;
+                if (Data.skills[i].branch == branch)
+                {
+                    if (Data.skills[i].level >= GameConstants.GameplayTuning.MaxSkillLevel) return false;
+                    Data.totalXp -= xpCost;
+                    Data.skills[i].level++;
+                    GameEventBus.RaiseXpChanged(-xpCost, Data.totalXp);
+                    GameEventBus.RaiseSkillUpgraded(branch, Data.skills[i].level);
+                    return true;
+                }
             }
-            else
-            {
-                CurrentData.skills.Add(new SkillProgressEntry { skillId = skillId, level = level });
-            }
-            SaveCurrentState();
+            return false;
         }
     }
 }

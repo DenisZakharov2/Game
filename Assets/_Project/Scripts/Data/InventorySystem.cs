@@ -1,60 +1,86 @@
+﻿using System;
 using System.Collections.Generic;
-using UnityEngine;
+using TimeMachine.Core;
 
 namespace TimeMachine.Data
 {
-    public class InventorySystem : MonoBehaviour
+    public class InventorySystem
     {
-        public static InventorySystem Instance { get; private set; }
+        private readonly GameState _state;
 
-        private void Awake()
+        private static readonly Dictionary<string, int> PartMassGrams = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            if (Instance == null)
-            {
-                Instance = this;
-            }
-            else
-            {
-                Destroy(gameObject);
-            }
+            { GameConstants.ItemIds.PartQuartzStabilizer, 850 },
+            { GameConstants.ItemIds.PartMagneticCoil, 650 },
+            { GameConstants.ItemIds.PartCapacitorBlock, 400 },
+            { GameConstants.ItemIds.PartChronoCore, 600 },
+            { GameConstants.ItemIds.PartMicrowaveMotor, 500 }
+        };
+
+        public InventorySystem(GameState state)
+        {
+            _state = state ?? throw new ArgumentNullException(nameof(state));
         }
 
-        public bool HasItem(string itemId)
+        public void AddItem(string itemId, int count = 1)
         {
-            if (GameState.Instance == null || GameState.Instance.CurrentData == null) return false;
-            return GameState.Instance.CurrentData.inventory.Contains(itemId);
-        }
+            if (string.IsNullOrWhiteSpace(itemId) || count <= 0) return;
 
-        public void AddItem(string itemId)
-        {
-            if (string.IsNullOrEmpty(itemId)) return;
-            if (GameState.Instance != null && GameState.Instance.CurrentData != null)
+            var list = _state.Data.inventory;
+            for (int i = 0; i < list.Count; i++)
             {
-                GameState.Instance.AddInventoryItem(itemId);
-                Debug.Log($"[TimeMachine] [InventorySystem] Добавлен предмет в инвентарь: {itemId}");
+                if (string.Equals(list[i].itemId, itemId, StringComparison.Ordinal))
+                {
+                    list[i].count += count;
+                    GameEventBus.RaiseInventoryChanged();
+                    return;
+                }
             }
+
+            list.Add(new InventoryItemEntry { itemId = itemId, count = count });
+            GameEventBus.RaiseInventoryChanged();
         }
 
-        public bool RemoveItem(string itemId)
+        public bool HasItem(string itemId, int minCount = 1)
         {
-            if (GameState.Instance == null || GameState.Instance.CurrentData == null) return false;
-
-            if (GameState.Instance.CurrentData.inventory.Contains(itemId))
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            var list = _state.Data.inventory;
+            for (int i = 0; i < list.Count; i++)
             {
-                GameState.Instance.CurrentData.inventory.Remove(itemId);
-                GameState.Instance.SaveCurrentState();
-                Debug.Log($"[TimeMachine] [InventorySystem] Удален предмет из инвентаря: {itemId}");
-                return true;
+                if (string.Equals(list[i].itemId, itemId, StringComparison.Ordinal))
+                {
+                    return list[i].count >= minCount;
+                }
             }
             return false;
         }
 
-        public List<string> GetAllItems()
+        public int GetZarya7TotalMassGrams()
         {
-            if (GameState.Instance == null || GameState.Instance.CurrentData == null) 
-                return new List<string>();
+            if (HasItem(GameConstants.ItemIds.Zarya7Assembled) || (_state.Data != null && _state.Data.isZarya7Assembled))
+            {
+                return GameConstants.GameplayTuning.TotalZarya7MassGrams;
+            }
 
-            return new List<string>(GameState.Instance.CurrentData.inventory);
+            int sum = 0;
+            foreach (var kvp in PartMassGrams)
+            {
+                if (HasItem(kvp.Key))
+                {
+                    sum += kvp.Value;
+                }
+            }
+            return sum;
+        }
+
+        public bool HasAllZarya7Components()
+        {
+            var parts = GameConstants.ItemIds.RequiredZarya7Parts;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!HasItem(parts[i])) return false;
+            }
+            return true;
         }
     }
 }

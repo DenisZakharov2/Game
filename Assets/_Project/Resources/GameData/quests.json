@@ -272,6 +272,9 @@
       "title": "Итоговый «Паспорт места» и дневник для родителей",
       "primaryTaskId": "T-MATH-23",
       "rewardLoreId": "LORE-25",
+      "bonusLoreIds": [
+        "LORE-10"
+      ],
       "rewardItemId": "",
       "xpReward": 110,
       "nextQuestId": "Q-24"

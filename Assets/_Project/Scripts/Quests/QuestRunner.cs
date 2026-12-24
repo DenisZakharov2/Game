@@ -1,106 +1,136 @@
-using System.Collections.Generic;
-using UnityEngine;
+﻿using System;
+using TimeMachine.Core;
 using TimeMachine.Data;
+using TimeMachine.Education;
 
 namespace TimeMachine.Quests
 {
-    public class QuestRunner : MonoBehaviour
+    public class QuestRunner
     {
-        public static QuestRunner Instance { get; private set; }
+        private readonly ContentDatabase _database;
+        private readonly GameState _state;
+        private readonly InventorySystem _inventory;
+        private readonly LoreJournal _loreJournal;
+        private readonly SaveSystem _saveSystem;
 
-        private GameState _state;
-
-        private void Awake()
+        public QuestRunner(
+            ContentDatabase database,
+            GameState state,
+            InventorySystem inventory,
+            LoreJournal loreJournal,
+            SaveSystem saveSystem)
         {
-            if (Instance == null)
+            _database = database ?? throw new ArgumentNullException(nameof(database));
+            _state = state ?? throw new ArgumentNullException(nameof(state));
+            _inventory = inventory ?? throw new ArgumentNullException(nameof(inventory));
+            _loreJournal = loreJournal ?? throw new ArgumentNullException(nameof(loreJournal));
+            _saveSystem = saveSystem;
+        }
+
+        public void Initialize()
+        {
+            if (_state.Data.quests.Count == 0)
             {
-                Instance = this;
-            }
-            else
-            {
-                Destroy(gameObject);
-            }
-        }
-
-        private void Start()
-        {
-            _state = GameState.Instance;
-        }
-
-        public string GetCurrentQuestId()
-        {
-            return _state != null && _state.CurrentData != null 
-                ? _state.CurrentData.currentQuestId 
-                : string.Empty;
-        }
-
-        public QuestProgressEntry GetQuestProgress(string questId)
-        {
-            if (_state == null || _state.CurrentData == null || _state.CurrentData.quests == null) 
-                return null;
-
-            return _state.CurrentData.quests.Find(q => q.questId == questId);
-        }
-
-        public void StartQuest(string questId)
-        {
-            if (_state == null || _state.CurrentData == null) return;
-
-            var progress = GetQuestProgress(questId);
-            if (progress == null)
-            {
-                progress = new QuestProgressEntry
+                for (int i = 0; i < QuestIds.OrderedChain.Length; i++)
                 {
-                    questId = questId,
-                    status = "InProgress",
-                    currentStepIndex = 0
-                };
-                _state.CurrentData.quests.Add(progress);
+                    _state.Data.quests.Add(new QuestProgressEntry
+                    {
+                        questId = QuestIds.OrderedChain[i],
+                        status = i == 0 ? QuestStatus.Available : QuestStatus.Locked
+                    });
+                }
             }
-            else
-            {
-                progress.status = "InProgress";
-            }
-
-            _state.SetCurrentQuest(questId);
-            _state.SaveCurrentState();
-            Debug.Log($"[TimeMachine] [QuestRunner] Запущен квест: {questId}");
         }
 
-        public void CompleteQuest(string questId)
+        public bool TryStartQuest(string questId)
         {
-            if (_state == null || _state.CurrentData == null) return;
+            QuestProgressEntry entry = FindOrCreateEntry(questId);
+            if (entry == null || entry.status == QuestStatus.Completed) return false;
+            entry.status = QuestStatus.Active;
+            GameEventBus.RaiseQuestStateChanged(questId);
+            return true;
+        }
 
-            var progress = GetQuestProgress(questId);
-            if (progress != null)
+        public bool CompleteQuest(string questId)
+        {
+            QuestProgressEntry entry = FindOrCreateEntry(questId);
+            if (entry == null || entry.status == QuestStatus.Completed) return false;
+
+            entry.status = QuestStatus.Completed;
+
+            if (_database.TryGetQuest(questId, out QuestData qData))
             {
-                progress.status = "Completed";
-            }
-            else
-            {
-                _state.CurrentData.quests.Add(new QuestProgressEntry
+                if (qData.xpReward > 0)
                 {
-                    questId = questId,
-                    status = "Completed",
-                    currentStepIndex = 0
-                });
+                    _state.AddXp(qData.xpReward);
+                }
+                if (!string.IsNullOrWhiteSpace(qData.rewardItemId))
+                {
+                    _inventory.AddItem(qData.rewardItemId, 1);
+                }
+                if (!string.IsNullOrWhiteSpace(qData.rewardLoreId))
+                {
+                    _loreJournal.TryUnlockCard(qData.rewardLoreId);
+                }
+                if (qData.bonusLoreIds != null)
+                {
+                    for (int i = 0; i < qData.bonusLoreIds.Length; i++)
+                    {
+                        if (!string.IsNullOrWhiteSpace(qData.bonusLoreIds[i]))
+                        {
+                            _loreJournal.TryUnlockCard(qData.bonusLoreIds[i]);
+                        }
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(qData.nextQuestId))
+                {
+                    QuestProgressEntry nextEntry = FindOrCreateEntry(qData.nextQuestId);
+                    if (nextEntry != null && nextEntry.status == QuestStatus.Locked)
+                    {
+                        nextEntry.status = QuestStatus.Available;
+                    }
+                }
             }
 
-            if (!_state.CurrentData.completedQuestIds.Contains(questId))
+            if (string.Equals(questId, QuestIds.Q24, StringComparison.Ordinal))
             {
-                _state.CurrentData.completedQuestIds.Add(questId);
+                _state.Data.isStoryCompleted = true;
             }
 
-            _state.SaveCurrentState();
-            Debug.Log($"[TimeMachine] [QuestRunner] Квест завершен: {questId}");
+            GameEventBus.RaiseQuestStateChanged(questId);
+            _saveSystem?.Save(_state.Data);
+            return true;
         }
 
-        public bool IsQuestCompleted(string questId)
+        public string GetCurrentObjectiveText()
         {
-            if (_state == null || _state.CurrentData == null) return false;
-            var progress = GetQuestProgress(questId);
-            return (progress != null && progress.status == "Completed") 
-                   || _state.CurrentData.completedQuestIds.Contains(questId);
+            for (int i = 0; i < _state.Data.quests.Count; i++)
+            {
+                var q = _state.Data.quests[i];
+                if (q.status == QuestStatus.Active || q.status == QuestStatus.Available)
+                {
+                    if (_database.TryGetQuest(q.questId, out QuestData qData))
+                    {
+                        return $"Глава {qData.chapter}: {qData.title}";
+                    }
+                }
+            }
+            return "Свободный режим: исследование Большой Охты";
+        }
+
+        private QuestProgressEntry FindOrCreateEntry(string questId)
+        {
+            if (string.IsNullOrWhiteSpace(questId)) return null;
+            for (int i = 0; i < _state.Data.quests.Count; i++)
+            {
+                if (string.Equals(_state.Data.quests[i].questId, questId, StringComparison.Ordinal))
+                {
+                    return _state.Data.quests[i];
+                }
+            }
+            var created = new QuestProgressEntry { questId = questId, status = QuestStatus.Available };
+            _state.Data.quests.Add(created);
+            return created;
         }
     }
 }

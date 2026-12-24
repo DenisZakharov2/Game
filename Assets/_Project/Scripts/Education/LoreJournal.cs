@@ -1,50 +1,54 @@
+﻿using System;
 using System.Collections.Generic;
-using UnityEngine;
+using TimeMachine.Core;
 using TimeMachine.Data;
 
 namespace TimeMachine.Education
 {
-    public class LoreJournal : MonoBehaviour
+    public class LoreJournal
     {
-        public static LoreJournal Instance { get; private set; }
+        private readonly ContentDatabase _database;
+        private readonly GameState _state;
 
-        private void Awake()
+        public LoreJournal(ContentDatabase database, GameState state)
         {
-            if (Instance == null)
-            {
-                Instance = this;
-            }
-            else
-            {
-                Destroy(gameObject);
-            }
+            _database = database ?? throw new ArgumentNullException(nameof(database));
+            _state = state ?? throw new ArgumentNullException(nameof(state));
         }
 
-        public bool IsUnlocked(string loreId)
+        public bool IsCardVerified(LoreCardData card)
         {
-            if (GameState.Instance == null || GameState.Instance.CurrentData == null) return false;
-            return GameState.Instance.CurrentData.unlockedLoreIds.Contains(loreId);
+            if (card == null || string.IsNullOrWhiteSpace(card.sourceUrl)) return false;
+            return card.sourceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                   card.sourceUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         }
 
-        public void UnlockLore(string loreId)
+        public bool TryUnlockCard(string loreId)
         {
-            if (string.IsNullOrEmpty(loreId)) return;
-            if (GameState.Instance == null || GameState.Instance.CurrentData == null) return;
+            if (string.IsNullOrWhiteSpace(loreId)) return false;
+            if (!_database.TryGetLoreCard(loreId, out LoreCardData card)) return false;
+            if (!IsCardVerified(card)) return false;
 
-            if (!GameState.Instance.CurrentData.unlockedLoreIds.Contains(loreId))
+            if (!_state.Data.unlockedLoreIds.Contains(loreId))
             {
-                GameState.Instance.CurrentData.unlockedLoreIds.Add(loreId);
-                GameState.Instance.SaveCurrentState();
-                Debug.Log($"[TimeMachine] [LoreJournal] Открыта краеведческая справка: {loreId}");
+                _state.Data.unlockedLoreIds.Add(loreId);
+                GameEventBus.RaiseLoreCardUnlocked(loreId);
             }
+            return true;
         }
 
-        public List<string> GetUnlockedLoreIds()
+        public void GetUnlockedVerifiedCards(List<LoreCardData> outputBuffer)
         {
-            if (GameState.Instance == null || GameState.Instance.CurrentData == null)
-                return new List<string>();
-
-            return new List<string>(GameState.Instance.CurrentData.unlockedLoreIds);
+            if (outputBuffer == null) return;
+            outputBuffer.Clear();
+            var ids = _state.Data.unlockedLoreIds;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (_database.TryGetLoreCard(ids[i], out LoreCardData card) && IsCardVerified(card))
+                {
+                    outputBuffer.Add(card);
+                }
+            }
         }
     }
 }

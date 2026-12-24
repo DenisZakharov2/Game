@@ -1,47 +1,126 @@
+﻿using System;
 using UnityEngine;
+using TimeMachine.Core;
 using TimeMachine.Data;
 
 namespace TimeMachine.Gameplay
 {
+    public enum EraLayerId
+    {
+        Era2027 = 2027,
+        Era1950 = 1950
+    }
+
+    [Serializable]
+    public struct EraAnchorPair
+    {
+        public string locationId;
+        public string observation1950;
+        public string observation2027;
+        public Transform anchorTransform;
+    }
+
     public class EraSwitcher : MonoBehaviour
     {
-        [Header("Era Settings")]
-        [SerializeField] private int currentEra = 2027;
+        [Header("Scene Era Containers (Scene_Okhta_DualEra)")]
+        [SerializeField] private GameObject layerAnchors;
+        [SerializeField] private GameObject layer2027;
+        [SerializeField] private GameObject layer1950;
+        [SerializeField] private EraAnchorPair[] anchorPairs;
 
-        public int CurrentEra => currentEra;
+        private GameState _gameState;
+        private InventorySystem _inventory;
+        private SaveSystem _saveSystem;
+        private EraLayerId _currentEra = EraLayerId.Era2027;
 
-        private void Start()
+        public event Action<EraLayerId> OnEraChanged;
+
+        public EraLayerId CurrentEra => _currentEra;
+        public GameObject LayerAnchors => layerAnchors;
+        public GameObject Layer2027 => layer2027;
+        public GameObject Layer1950 => layer1950;
+
+        public void ConfigureContainers(GameObject anchors, GameObject era2027Obj, GameObject era1950Obj)
         {
-            SyncWithGameState();
+            layerAnchors = anchors;
+            layer2027 = era2027Obj;
+            layer1950 = era1950Obj;
+            ApplyEraImmediate(_currentEra);
         }
 
-        public void SyncWithGameState()
+        public void BindSystems(GameState state, InventorySystem inventory, SaveSystem saveSystem)
         {
-            if (GameState.Instance != null && GameState.Instance.CurrentData != null)
+            _gameState = state;
+            _inventory = inventory;
+            _saveSystem = saveSystem;
+            if (_gameState != null && _gameState.Data != null && _gameState.Data.currentEra == "1950")
             {
-                currentEra = GameState.Instance.CurrentData.currentEra;
+                ApplyEraImmediate(EraLayerId.Era1950);
+            }
+            else
+            {
+                ApplyEraImmediate(EraLayerId.Era2027);
             }
         }
 
-        public void SwitchEra(int targetEra)
+        public bool CanJumpTo1950()
         {
-            if (targetEra != 2027 && targetEra != 1950)
+            if (_gameState != null && _gameState.Data != null && _gameState.Data.isZarya7Assembled)
             {
-                Debug.LogWarning($"[TimeMachine] [EraSwitcher] Неподдерживаемая эпоха: {targetEra}");
-                return;
+                return true;
             }
-
-            currentEra = targetEra;
-
-            if (GameState.Instance != null)
+            if (_inventory != null && _inventory.HasItem(GameConstants.ItemIds.Zarya7Assembled))
             {
-                GameState.Instance.SetCurrentEra(currentEra);
+                return true;
             }
-
-            Debug.Log($"[TimeMachine] [EraSwitcher] Совершен переход в эпоху: {currentEra} год.");
+            return false;
         }
 
-        public bool IsIn1950Era() => currentEra == 1950;
-        public bool IsIn2027Era() => currentEra == 2027;
+        public bool TrySwitchEra(EraLayerId targetEra)
+        {
+            if (targetEra == EraLayerId.Era1950 && !CanJumpTo1950())
+            {
+                GameEventBus.RaiseCompanionSpeak(
+                    GameConstants.CharacterIds.Sonya2027,
+                    "Сначала нужно собрать все 5 узлов «Зари-7» на верстаке у горки!");
+                return false;
+            }
+
+            ApplyEraImmediate(targetEra);
+
+            if (_gameState != null && _gameState.Data != null)
+            {
+                _gameState.Data.currentEra = targetEra == EraLayerId.Era1950 ? "1950" : "2027";
+                if (_saveSystem != null)
+                {
+                    _saveSystem.Save(_gameState.Data);
+                }
+            }
+
+            if (AudioManager.Instance != null)
+            {
+                AudioManager.Instance.PlayMusic(targetEra == EraLayerId.Era1950 ? "MUS-04" : "MUS-02", 1.2f);
+            }
+
+            OnEraChanged?.Invoke(targetEra);
+            return true;
+        }
+
+        public void ApplyEraImmediate(EraLayerId targetEra)
+        {
+            _currentEra = targetEra;
+            if (layerAnchors != null && !layerAnchors.activeSelf)
+            {
+                layerAnchors.SetActive(true);
+            }
+            if (layer2027 != null)
+            {
+                layer2027.SetActive(targetEra == EraLayerId.Era2027);
+            }
+            if (layer1950 != null)
+            {
+                layer1950.SetActive(targetEra == EraLayerId.Era1950);
+            }
+        }
     }
 }
