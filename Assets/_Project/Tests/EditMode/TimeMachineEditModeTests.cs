@@ -2,12 +2,32 @@ using NUnit.Framework;
 using TimeMachine.Core;
 using TimeMachine.Data;
 using TimeMachine.Education;
+using TimeMachine.UI;
+using UnityEngine;
 
 namespace TimeMachine.Tests.EditMode
 {
     [TestFixture]
     public class TimeMachineEditModeTests
     {
+        [Test]
+        public void SafeAreaFitter_RejectsDegenerateSafeArea_AndKeepsValidCutoutInsets()
+        {
+            SafeAreaFitter.ComputeSafeAreaAnchors(new Rect(0f, 0f, 0f, 0f), 1080, 2400, out Vector2 min, out Vector2 max);
+            Assert.AreEqual(Vector2.zero, min, "Пустой safeArea не должен сворачивать UI");
+            Assert.AreEqual(Vector2.one, max, "Пустой safeArea должен давать полноэкранные якоря");
+
+            SafeAreaFitter.ComputeSafeAreaAnchors(new Rect(0f, 0f, 1080f, 100f), 1080, 2400, out min, out max);
+            Assert.AreEqual(Vector2.zero, min);
+            Assert.AreEqual(Vector2.one, max, "Аномально маленький safeArea должен игнорироваться");
+
+            SafeAreaFitter.ComputeSafeAreaAnchors(new Rect(0f, 120f, 1080f, 2240f), 1080, 2400, out min, out max);
+            Assert.AreEqual(0f, min.x, 1e-4f);
+            Assert.AreEqual(0.05f, min.y, 1e-4f);
+            Assert.AreEqual(1f, max.x, 1e-4f);
+            Assert.AreEqual(2360f / 2400f, max.y, 1e-4f);
+        }
+
         [Test]
         public void AnswerNormalizer_NormalizesNumbersUnitsAndYo()
         {

@@ -178,7 +178,7 @@ namespace TimeMachine.Editor
             topicText.rectTransform.anchoredPosition = new Vector2(32f, -24f);
             topicText.rectTransform.sizeDelta = new Vector2(0f, 136f);
 
-            Button closeTaskBtn = CreateButton("Btn_CloseTask", taskRoot, "✕", BtnAccentRed, WhiteText, new Vector2(136f, 136f));
+            Button closeTaskBtn = CreateButton("Btn_CloseTask", taskRoot, "×", BtnAccentRed, WhiteText, new Vector2(136f, 136f));
             closeTaskBtn.GetComponent<RectTransform>().anchorMin = new Vector2(1f, 1f);
             closeTaskBtn.GetComponent<RectTransform>().anchorMax = new Vector2(1f, 1f);
             closeTaskBtn.GetComponent<RectTransform>().pivot = new Vector2(1f, 1f);
@@ -241,7 +241,7 @@ namespace TimeMachine.Editor
             tabSkillsBtn.GetComponent<RectTransform>().anchoredPosition = new Vector2(-80f, 880f);
             Button tabParentBtn = CreateButton("Tab_ParentReport", journalRoot, "Родителям", BtnSage, WhiteText, new Vector2(260f, 136f));
             tabParentBtn.GetComponent<RectTransform>().anchoredPosition = new Vector2(190f, 880f);
-            Button closeJrnlBtn = CreateButton("Btn_CloseJournal", journalRoot, "✕", BtnAccentRed, WhiteText, new Vector2(136f, 136f));
+            Button closeJrnlBtn = CreateButton("Btn_CloseJournal", journalRoot, "×", BtnAccentRed, WhiteText, new Vector2(136f, 136f));
             closeJrnlBtn.GetComponent<RectTransform>().anchoredPosition = new Vector2(410f, 880f);
 
             TMP_Text jrnlBody = CreateLabel("JournalBodyText", journalRoot, "Дневник Сони", 32f, InkDark);
@@ -274,7 +274,7 @@ namespace TimeMachine.Editor
             wbMass.rectTransform.anchoredPosition = new Vector2(-70f, 900f);
             wbMass.rectTransform.sizeDelta = new Vector2(760f, 64f);
 
-            Button wbClose = CreateButton("Btn_CloseWorkbench", wbRoot, "✕", BtnAccentRed, WhiteText, new Vector2(136f, 136f));
+            Button wbClose = CreateButton("Btn_CloseWorkbench", wbRoot, "×", BtnAccentRed, WhiteText, new Vector2(136f, 136f));
             wbClose.GetComponent<RectTransform>().anchoredPosition = new Vector2(400f, 940f);
 
             Button[] wbSlots = new Button[5];

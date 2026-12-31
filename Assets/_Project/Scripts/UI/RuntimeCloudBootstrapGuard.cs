@@ -10,12 +10,66 @@ namespace TimeMachine.UI
 {
     /// <summary>
     /// Рантайм-страховка для Android APK (в т.ч. Samsung Galaxy S20 FE, Android 13 / One UI 5.1):
-    /// гарантирует портретную ориентацию 9:16, активную камеру, рабочие материалы и кириллический шрифт TextMeshPro.
+    /// гарантирует портретную ориентацию 9:16, активную камеру, рабочие материалы, текстуры,
+    /// читаемый кириллический шрифт TextMeshPro и не сворачивающийся UI.
     /// </summary>
     public static class RuntimeCloudBootstrapGuard
     {
         private static readonly Color32 PetersburgSkyColor = new Color32(0xB8, 0xCE, 0xE0, 0xFF);
         private static TMP_FontAsset _runtimeCyrillicFont;
+        private static Sprite _roundedUiSprite;
+        private static Sprite _circleUiSprite;
+        private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>(16);
+        private static readonly Dictionary<string, Material> ThemedMaterials = new Dictionary<string, Material>(32);
+
+        private struct ThemeRule
+        {
+            public string texture;
+            public float tileX;
+            public float tileY;
+
+            public ThemeRule(string texture, float tileX, float tileY)
+            {
+                this.texture = texture;
+                this.tileX = tileX;
+                this.tileY = tileY;
+            }
+        }
+
+        private static readonly Dictionary<string, ThemeRule> ObjectThemeRules = new Dictionary<string, ThemeRule>(StringComparer.Ordinal)
+        {
+            { "ENV_Quarter_Ground", new ThemeRule("tex_ground_paving", 92f, 92f) },
+            { "ENV_Hill_Mound", new ThemeRule("tex_grass", 6f, 4f) },
+            { "ENV_Playground_Zone", new ThemeRule("tex_grass", 6f, 6f) },
+            { "ENV_DogPark_Zone", new ThemeRule("tex_grass", 7f, 4f) },
+            { "ENV_House71_Block", new ThemeRule("tex_facade_silicate", 1f, 1f) },
+            { "ENV_House57_Body", new ThemeRule("tex_facade_silicate", 1f, 1f) },
+            { "ENV_House53_Body", new ThemeRule("tex_facade_silicate", 1f, 1f) },
+            { "ENV_ZimaLeto_Tower1", new ThemeRule("tex_facade_zimaleto", 2f, 6f) },
+            { "ENV_ZimaLeto_Tower2", new ThemeRule("tex_facade_zimaleto", 2f, 6f) },
+            { "ENV_ZimaLeto_Entrance9_6", new ThemeRule("tex_facade_zimaleto", 1f, 1f) },
+            { "ENV_Factory17_LitP", new ThemeRule("tex_facade_factory", 1f, 1f) },
+            { "ENV_Bridge_SteelTruss", new ThemeRule("tex_steel_bridge", 8f, 2f) },
+            { "ENV_Bridge_AbutmentWest", new ThemeRule("tex_concrete_grey", 2f, 1.5f) },
+            { "ENV_Bridge_Footbridge", new ThemeRule("tex_concrete_grey", 10f, 1f) },
+            { "ENV_RailwaySpur_Abandoned", new ThemeRule("tex_concrete_grey", 12f, 1f) }
+        };
+
+        private static readonly Dictionary<string, ThemeRule> MaterialThemeRules = new Dictionary<string, ThemeRule>(StringComparer.Ordinal)
+        {
+            { "Mat_Ground_Beige", new ThemeRule("tex_ground_paving", 30f, 30f) },
+            { "Mat_Grass_Olive", new ThemeRule("tex_grass", 5f, 5f) },
+            { "Mat_Brick_Terracotta", new ThemeRule("tex_brick_terracotta", 3f, 3f) },
+            { "Mat_Concrete_Grey", new ThemeRule("tex_concrete_grey", 3f, 3f) },
+            { "Mat_Silicate_LightGrey", new ThemeRule("tex_silicate_lightgrey", 3f, 3f) },
+            { "Mat_Bridge_Steel", new ThemeRule("tex_steel_bridge", 5f, 2f) },
+            { "Mat_Kitchen_Ochre", new ThemeRule("tex_kitchen_ochre", 3f, 3f) },
+            { "Mat_ZimaLeto_LimeBlue", new ThemeRule("tex_zimaleto_limeblue", 1.5f, 1.5f) },
+            { "Mat_Player_Sonya", new ThemeRule("tex_player_sonya", 2f, 2f) },
+            { "Mat_Companion_Sasha", new ThemeRule("tex_companion_sasha", 2f, 2f) },
+            { "Mat_Accent_Red", new ThemeRule("tex_accent_red", 2f, 2f) },
+            { "Mat_Fallback_Beige", new ThemeRule("tex_silicate_lightgrey", 2f, 2f) }
+        };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsurePlayableRuntimeState()
@@ -29,7 +83,11 @@ namespace TimeMachine.UI
 
             EnsureCameraAndLight();
             RepairBrokenMaterials();
+            ApplyTextureTheme();
             EnsureCyrillicTmpFonts();
+            ApplyUiTheme();
+            SafeAreaFitter.ReapplyAll();
+            EnsureUiCanvasHealthy();
             EnsureFallbackDiagnosticIfSceneEmpty();
         }
 
@@ -113,6 +171,7 @@ namespace TimeMachine.UI
                     else if (current.HasProperty("_Color")) preservedColor = current.GetColor("_Color");
 
                     Material repaired = new Material(safeShader);
+                    repaired.name = current.name;
                     repaired.color = preservedColor;
                     if (repaired.HasProperty("_BaseColor")) repaired.SetColor("_BaseColor", preservedColor);
                     if (repaired.HasProperty("_Smoothness")) repaired.SetFloat("_Smoothness", 0f);
@@ -124,6 +183,7 @@ namespace TimeMachine.UI
                     if (defaultFallback == null)
                     {
                         defaultFallback = new Material(safeShader);
+                        defaultFallback.name = "Mat_Fallback_Beige";
                         defaultFallback.color = new Color32(0xC8, 0xC2, 0xB8, 0xFF);
                     }
                     mr.sharedMaterial = defaultFallback;
@@ -131,14 +191,237 @@ namespace TimeMachine.UI
             }
         }
 
+        private static void ApplyTextureTheme()
+        {
+            MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+                FindObjectsInactive.Include);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer mr = renderers[i];
+                if (mr == null) continue;
+
+                Material source = mr.sharedMaterial;
+                if (source == null) continue;
+
+                ThemeRule rule;
+                bool hasRule = ObjectThemeRules.TryGetValue(mr.gameObject.name, out rule);
+                if (!hasRule)
+                {
+                    hasRule = MaterialThemeRules.TryGetValue(source.name, out rule);
+                }
+                if (!hasRule)
+                {
+                    continue;
+                }
+
+                Texture2D texture = LoadThemeTexture(rule.texture);
+                if (texture == null)
+                {
+                    continue;
+                }
+
+                mr.sharedMaterial = GetThemedMaterial(source, texture, new Vector2(rule.tileX, rule.tileY));
+            }
+        }
+
+        private static Texture2D LoadThemeTexture(string textureName)
+        {
+            if (string.IsNullOrEmpty(textureName))
+            {
+                return null;
+            }
+
+            Texture2D cached;
+            if (TextureCache.TryGetValue(textureName, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Texture2D loaded = Resources.Load<Texture2D>("Art/Textures/" + textureName);
+            if (loaded != null)
+            {
+                TextureCache[textureName] = loaded;
+            }
+            return loaded;
+        }
+
+        private static Material GetThemedMaterial(Material source, Texture2D texture, Vector2 tiling)
+        {
+            string key = source.name + "|" + texture.name + "|" + tiling.x.ToString("0.##") + "x" + tiling.y.ToString("0.##");
+            Material cached;
+            if (ThemedMaterials.TryGetValue(key, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material themed = new Material(source);
+            themed.name = source.name + "_Themed";
+            if (themed.HasProperty("_MainTex"))
+            {
+                themed.SetTexture("_MainTex", texture);
+                themed.SetTextureScale("_MainTex", tiling);
+            }
+            if (themed.HasProperty("_BaseMap"))
+            {
+                themed.SetTexture("_BaseMap", texture);
+                themed.SetTextureScale("_BaseMap", tiling);
+            }
+            if (themed.HasProperty("_Metallic")) themed.SetFloat("_Metallic", 0f);
+            if (themed.HasProperty("_Glossiness")) themed.SetFloat("_Glossiness", 0.08f);
+            if (themed.HasProperty("_Smoothness")) themed.SetFloat("_Smoothness", 0.08f);
+            themed.enableInstancing = false;
+
+            ThemedMaterials[key] = themed;
+            return themed;
+        }
+
+        private static void ApplyUiTheme()
+        {
+            _roundedUiSprite = _roundedUiSprite != null ? _roundedUiSprite : CreateRoundedRectSprite(64, 15f, 22);
+            _circleUiSprite = _circleUiSprite != null ? _circleUiSprite : CreateCircleSprite(64);
+
+            Image[] images = UnityEngine.Object.FindObjectsByType<Image>(FindObjectsInactive.Include);
+            for (int i = 0; i < images.Length; i++)
+            {
+                Image img = images[i];
+                if (img == null) continue;
+
+                string n = img.name;
+                if (n == "WatercolorTransitionOverlay" || n == "CompassNeedle")
+                {
+                    continue;
+                }
+
+                if (n == "JoystickBase" || n == "JoystickHandle" || n == "CompassWidget")
+                {
+                    if (_circleUiSprite != null)
+                    {
+                        img.sprite = _circleUiSprite;
+                        img.type = Image.Type.Simple;
+                        img.pixelsPerUnitMultiplier = 1f;
+                    }
+                }
+                else if (_roundedUiSprite != null)
+                {
+                    img.sprite = _roundedUiSprite;
+                    img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = 1f;
+                }
+            }
+
+            Canvas.ForceUpdateCanvases();
+        }
+
+        private static Sprite CreateRoundedRectSprite(int size, float radius, int border)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "OkhtaUI_RoundedRect";
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+
+            Color32[] pixels = new Color32[size * size];
+            float half = size * 0.5f;
+            float innerHalf = half - radius;
+            for (int y = 0; y < size; y++)
+            {
+                float py = Mathf.Abs(y + 0.5f - half);
+                float dy = Mathf.Max(py - innerHalf, 0f);
+                for (int x = 0; x < size; x++)
+                {
+                    float px = Mathf.Abs(x + 0.5f - half);
+                    float dx = Mathf.Max(px - innerHalf, 0f);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float coverage = Mathf.Clamp01(radius - dist + 0.5f);
+                    float inside = Mathf.Clamp01(radius - dist);
+                    byte shade = (byte)Mathf.RoundToInt(Mathf.Lerp(226f, 255f, Mathf.Clamp01(inside / 3f)));
+                    pixels[y * size + x] = new Color32(shade, shade, shade, (byte)Mathf.RoundToInt(coverage * 255f));
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        }
+
+        private static Sprite CreateCircleSprite(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "OkhtaUI_Circle";
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+
+            Color32[] pixels = new Color32[size * size];
+            float half = size * 0.5f;
+            float radius = half - 1f;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = y + 0.5f - half;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float coverage = Mathf.Clamp01(radius - dist + 0.5f);
+                    float inside = Mathf.Clamp01(radius - dist);
+                    byte shade = (byte)Mathf.RoundToInt(Mathf.Lerp(226f, 255f, Mathf.Clamp01(inside / 3f)));
+                    pixels[y * size + x] = new Color32(shade, shade, shade, (byte)Mathf.RoundToInt(coverage * 255f));
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        private static void EnsureUiCanvasHealthy()
+        {
+            Canvas canvas = UnityEngine.Object.FindAnyObjectByType<Canvas>();
+            if (canvas != null)
+            {
+                if (!canvas.enabled)
+                {
+                    canvas.enabled = true;
+                }
+                if (canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                {
+                    canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                    canvas.worldCamera = null;
+                }
+                canvas.additionalShaderChannels |=
+                    AdditionalCanvasShaderChannels.TexCoord1 |
+                    AdditionalCanvasShaderChannels.Normal |
+                    AdditionalCanvasShaderChannels.Tangent;
+            }
+
+            GameObject safeRoot = GameObject.Find("SafeAreaRoot");
+            if (safeRoot != null)
+            {
+                RectTransform rt = safeRoot.GetComponent<RectTransform>();
+                if (rt != null && ((rt.anchorMax.x - rt.anchorMin.x) < 0.5f || (rt.anchorMax.y - rt.anchorMin.y) < 0.5f))
+                {
+                    rt.anchorMin = Vector2.zero;
+                    rt.anchorMax = Vector2.one;
+                    rt.offsetMin = Vector2.zero;
+                    rt.offsetMax = Vector2.zero;
+                }
+            }
+        }
+
         private static void EnsureCyrillicTmpFonts()
         {
-            TMP_FontAsset cyrillicFont = GetOrCreateRuntimeCyrillicFont();
             TMP_FontAsset bundledFont = Resources.Load<TMP_FontAsset>("Fonts/Okhta_Runtime_SDF");
+            TMP_FontAsset bundledFallback = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF - Fallback");
 
-            if (bundledFont != null && cyrillicFont != null && bundledFont != cyrillicFont)
+            TMP_FontAsset cyrillicFont = bundledFont != null ? bundledFont : bundledFallback;
+            if (cyrillicFont == null)
             {
-                AttachFallback(bundledFont, cyrillicFont);
+                cyrillicFont = GetOrCreateRuntimeCyrillicFont();
+            }
+
+            if (bundledFont != null && bundledFallback != null && bundledFont != bundledFallback)
+            {
+                AttachFallback(bundledFont, bundledFallback);
             }
 
             TMP_FontAsset primaryFont = bundledFont != null ? bundledFont : cyrillicFont;
@@ -155,6 +438,11 @@ namespace TimeMachine.UI
             {
                 TMP_Text tmp = allTexts[i];
                 if (tmp == null) continue;
+
+                if (tmp.text == "\u2715")
+                {
+                    tmp.text = "\u00D7";
+                }
 
                 if (tmp.font == null)
                 {
