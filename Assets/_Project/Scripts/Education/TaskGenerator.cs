@@ -75,7 +75,7 @@ namespace TimeMachine.Education
                 .Replace("{y1}", y1.ToString())
                 .Replace("{y2}", y2.ToString());
 
-            string answer = ComputeAnswer(template.formula, a, b, c, s, t, v, total, denom, q, r, kg, g, h, m, y1, y2);
+            string answer = ComputeAnswer(template, a, b, c, s, t, v, total, denom, q, r, kg, g, h, m, y1, y2);
             if (!string.IsNullOrWhiteSpace(template.unit) && !answer.Contains(template.unit))
             {
                 answer = $"{answer} {template.unit}".Trim();
@@ -92,22 +92,31 @@ namespace TimeMachine.Education
         }
 
         private static string ComputeAnswer(
-            string formula, int a, int b, int c, int s, int t, int v,
+            TemplateData template, int a, int b, int c, int s, int t, int v,
             int total, int denom, int q, int r, int kg, int g, int h, int m, int y1, int y2)
         {
-            if (string.IsNullOrWhiteSpace(formula)) return "0";
-            string f = formula.Trim();
-            if (f == "S / t") return (s / t).ToString();
+            if (template == null) return string.Empty;
+            if (!string.IsNullOrWhiteSpace(template.correctAnswer))
+            {
+                return template.correctAnswer.Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(template.formula)) return string.Empty;
+            string f = template.formula.Trim();
+            if (f == "S / t") return t != 0 ? (s / t).ToString() : "0";
             if (f == "v * t") return (v * t).ToString();
             if (f == "a * b") return (a * b).ToString();
             if (f == "(a + b) * 2") return ((a + b) * 2).ToString();
-            if (f == "total / denom") return (total / denom).ToString();
+            if (f == "total / denom") return denom != 0 ? (total / denom).ToString() : "0";
             if (f == "{q} (ост. {r})") return $"{q} (ост. {r})";
             if (f == "kg * 1000 + g") return (kg * 1000 + g).ToString();
             if (f == "h * 60 + m") return (h * 60 + m).ToString();
             if (f == "y2 - y1") return (y2 - y1).ToString();
             if (f == "a * b + c") return (a * b + c).ToString();
-            return f;
+
+            throw new InvalidOperationException(
+                $"[TaskGenerator] Unsupported template formula '{f}' in template '{template.id}'. " +
+                "Provide an explicit 'correctAnswer' in templates.json.");
         }
     }
 }

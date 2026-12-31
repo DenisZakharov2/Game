@@ -40,6 +40,7 @@ namespace TimeMachine.Data
         public string answerType;
         public string unit;
         public string formula;
+        public string correctAnswer;
         public string[] contexts;
     }
 
