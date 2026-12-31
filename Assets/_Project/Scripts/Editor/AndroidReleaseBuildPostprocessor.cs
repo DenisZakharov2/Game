@@ -40,13 +40,20 @@ namespace TimeMachine.Editor
         public void OnPostGenerateGradleAndroidProject(string unityLibraryPath)
         {
             string gradleRoot = Path.GetFullPath(Path.Combine(unityLibraryPath, ".."));
+
+            RemoveInternetPermission(Path.Combine(gradleRoot, "unityLibrary", "src", "main", "AndroidManifest.xml"));
+            RemoveInternetPermission(Path.Combine(gradleRoot, "launcher", "src", "main", "AndroidManifest.xml"));
+
+            if (EditorUserBuildSettings.development)
+            {
+                Debug.Log("[ReleaseBuild] Development build detected: skipping release keystore signing; INTERNET permission removed.");
+                return;
+            }
+
             SigningConfig signing = LoadSigningConfig();
 
             string launcherBuildGradle = Path.Combine(gradleRoot, "launcher", "build.gradle");
             PatchLauncherBuildGradle(launcherBuildGradle, signing);
-
-            RemoveInternetPermission(Path.Combine(gradleRoot, "unityLibrary", "src", "main", "AndroidManifest.xml"));
-            RemoveInternetPermission(Path.Combine(gradleRoot, "launcher", "src", "main", "AndroidManifest.xml"));
 
             Debug.Log($"[ReleaseBuild] Release signing applied (alias '{signing.KeyAlias}'), INTERNET permission removed.");
         }
@@ -97,7 +104,7 @@ namespace TimeMachine.Editor
 
         private static string ResolveKeystorePropertiesPath()
         {
-            // Project: <...>/Проект Игра/Game, keystore config: <...>/Проект Игра/Keys/keystore.properties
+            // Project: <root>/Game, keystore config: <root>/Keys/keystore.properties
             return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Keys", "keystore.properties"));
         }
 

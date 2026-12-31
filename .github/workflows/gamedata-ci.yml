@@ -1,0 +1,46 @@
+name: GameData & BOM Validation
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-gamedata:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run GameData validator
+        run: python3 scripts/validate_gamedata.py
+
+      - name: Verify UTF-8 BOM on GameData JSON and CSV files
+        run: |
+          python3 - << 'EOF'
+          import sys
+          files = [
+              "Assets/_Project/Resources/GameData/tasks.json",
+              "Assets/_Project/Resources/GameData/templates.json",
+              "Assets/_Project/Resources/GameData/lore.json",
+              "Assets/_Project/Resources/GameData/quests.json",
+              "Assets/_Project/Resources/Localization/strings_ru.csv",
+              "Assets/_Project/Resources/Audio/audio_shotlist.csv",
+          ]
+          missing = []
+          for path in files:
+              with open(path, "rb") as f:
+                  head = f.read(3)
+              ok = head == b"\xef\xbb\xbf"
+              print(f"{path}: BOM={ok} ({head.hex()})")
+              if not ok:
+                  missing.append(path)
+          if missing:
+              sys.exit(f"Missing UTF-8 BOM: {missing}")
+          EOF

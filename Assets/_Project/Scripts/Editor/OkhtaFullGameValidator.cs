@@ -57,7 +57,7 @@ namespace TimeMachine.Editor
                 {
                     LoreCardData c = db.AllLoreCards[i];
                     if (!string.IsNullOrWhiteSpace(c.sourceUrl) &&
-                        (c.sourceUrl.StartsWith("http://") || c.sourceUrl.StartsWith("https://")))
+                        c.sourceUrl.StartsWith("https://", System.StringComparison.OrdinalIgnoreCase))
                     {
                         verifiedLore++;
                     }
@@ -179,6 +179,14 @@ namespace TimeMachine.Editor
             if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.Portrait)
             {
                 Debug.LogWarning("[8/8] Рекомендуется установить Default Orientation = Portrait.");
+            }
+            if (PlayerSettings.Android.minSdkVersion < AndroidSdkVersions.AndroidApiLevel26)
+            {
+                Debug.LogWarning("[8/8] Рекомендуется установить Android Min SDK >= 26 (Android 8.0+).");
+            }
+            if (PlayerSettings.Android.targetSdkVersion == AndroidSdkVersions.AndroidApiLevelAuto)
+            {
+                Debug.LogWarning("[8/8] Android Target SDK = Auto (0). Рекомендуется явно зафиксировать API 35 или 36.");
             }
             Debug.Log("[8/8] Android Settings проверены.");
 

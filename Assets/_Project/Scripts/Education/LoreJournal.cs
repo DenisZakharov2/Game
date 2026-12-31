@@ -19,8 +19,7 @@ namespace TimeMachine.Education
         public bool IsCardVerified(LoreCardData card)
         {
             if (card == null || string.IsNullOrWhiteSpace(card.sourceUrl)) return false;
-            return card.sourceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                   card.sourceUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            return card.sourceUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         }
 
         public bool TryUnlockCard(string loreId)

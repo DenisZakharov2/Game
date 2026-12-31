@@ -22,3 +22,13 @@
 *.apk
 *.aab
 *.unitypackage
+
+# Signing secrets (never commit)
+Keys/
+keystore.properties
+*.keystore
+*.jks
+
+# OS clutter
+.DS_Store
+Thumbs.db

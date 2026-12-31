@@ -25,8 +25,8 @@
 
 ### Сборка из командной строки (headless)
 ```bash
-UNITY=/home/anony/Unity/Hub/Editor/6000.6.11f1/Editor/Unity
-PROJECT="/run/media/anony/Новый том/Личное/Проект Игра/Game"
+UNITY="<path-to-unity-6000.6.11f1>/Editor/Unity"
+PROJECT="$(pwd)"
 
 # EditMode-тесты
 "$UNITY" -batchmode -nographics -projectPath "$PROJECT" \
@@ -46,14 +46,14 @@ PROJECT="/run/media/anony/Новый том/Личное/Проект Игра/G
 (SDK/NDK/OpenJDK).
 
 ### Release-подпись и офлайн-режим
-- Постобработчик `AndroidReleaseBuildPostprocessor` автоматически подписывает release-APK ключом из
-  `/run/media/anony/Новый том/Личное/Проект Игра/Keys/keystore.properties` и удаляет разрешение
+- Постобработчик `AndroidReleaseBuildPostprocessor` автоматически подписывает release-сборки ключом из
+  `<workspace>/Keys/keystore.properties` (development-сборки подпись пропускают) и удаляет разрешение
   `android.permission.INTERNET` из итогового манифеста (игра работает офлайн).
 - Параметры keystore можно переопределить переменными окружения `TM_ANDROID_KEYSTORE`,
   `TM_ANDROID_KEYSTORE_PASS`, `TM_ANDROID_KEYALIAS`, `TM_ANDROID_KEYALIAS_PASS`.
-- Файлы `Keys/keystore.properties` и `*.keystore` не входят в git — храните их отдельно и делайте резервную копию.
-- **Важно:** Unity Android Tools не принимает пути с кириллицей/пробелами (например, текущий путь на внешнем диске).
-  Для Android-сборки используйте ASCII-путь без пробелов (временную копию проекта, например `/home/anony/tm_android_build`).
+- Файлы `Keys/`, `keystore.properties`, `*.keystore` и `*.jks` не входят в git — храните их отдельно и делайте резервную копию.
+- **Важно:** Unity Android Tools не принимает пути с кириллицей/пробелами.
+  Для Android-сборки используйте ASCII-путь без пробелов (например, временную копию `<ascii-build-path>/Game`).
 
 ## 📁 Структура проекта
 - `Assets/_Project/Scripts/Core` — базовые менеджеры, шина событий, сохранения.
