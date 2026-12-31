@@ -235,7 +235,10 @@ namespace TimeMachine.UI
             }
             else if (_currentTask.answerType == "wordAssembly" || _currentTask.answerType == "sequence")
             {
-                _assembledTokens.Add(picked);
+                string token = _currentTask.answerType == "sequence"
+                    ? ExtractSequenceToken(picked)
+                    : picked.Trim('-');
+                _assembledTokens.Add(token);
                 string joined = _currentTask.answerType == "wordAssembly"
                     ? string.Join("-", _assembledTokens)
                     : string.Join(", ", _assembledTokens);
@@ -244,6 +247,18 @@ namespace TimeMachine.UI
                     textAnswerInput.text = joined;
                 }
             }
+        }
+
+        public static string ExtractSequenceToken(string optionText)
+        {
+            if (string.IsNullOrWhiteSpace(optionText)) return string.Empty;
+            string trimmed = optionText.Trim();
+            int parenIdx = trimmed.IndexOf(')');
+            if (parenIdx > 0 && parenIdx <= 3)
+            {
+                return trimmed.Substring(0, parenIdx).Trim();
+            }
+            return trimmed;
         }
 
         public void SubmitCurrentAnswer()
