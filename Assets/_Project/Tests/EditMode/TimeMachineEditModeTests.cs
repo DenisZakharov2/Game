@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using TimeMachine.Core;
 using TimeMachine.Data;
@@ -10,6 +13,9 @@ namespace TimeMachine.Tests.EditMode
     [TestFixture]
     public class TimeMachineEditModeTests
     {
+        [TearDown]
+        public void TearDown() => GameEventBus.ClearAllListeners();
+
         [Test]
         public void SafeAreaFitter_RejectsDegenerateSafeArea_AndKeepsValidCutoutInsets()
         {
@@ -83,16 +89,53 @@ namespace TimeMachine.Tests.EditMode
         [Test]
         public void SaveSystem_RoundTripsSaveDataV1()
         {
-            var saveSys = new SaveSystem();
-            var data = GameState.CreateNewDefaultState();
-            data.totalXp = 450;
-            data.currentEra = "1950";
-            saveSys.Save(data);
+            string dir = Path.Combine(Path.GetTempPath(), $"tm_save_test_{Guid.NewGuid():N}");
+            var saveSys = new SaveSystem(dir);
+            try
+            {
+                var data = GameState.CreateNewDefaultState();
+                data.totalXp = 450;
+                data.currentEra = "1950";
+                Assert.IsTrue(saveSys.Save(data), "Сохранение должно возвращать true");
 
-            var loaded = saveSys.LoadOrCreateDefault();
-            Assert.AreEqual(450, loaded.totalXp);
-            Assert.AreEqual("1950", loaded.currentEra);
-            saveSys.DeleteSave();
+                var loaded = saveSys.LoadOrCreateDefault();
+                Assert.AreEqual(450, loaded.totalXp);
+                Assert.AreEqual("1950", loaded.currentEra);
+            }
+            finally
+            {
+                saveSys.DeleteSave();
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        [Test]
+        public void TaskDialogPresenter_ExtractSequenceToken_ParsesLeadingStepNumber()
+        {
+            Assert.AreEqual("1", TaskDialogPresenter.ExtractSequenceToken("1) Найти знак компаса"));
+            Assert.AreEqual("2", TaskDialogPresenter.ExtractSequenceToken("2) Вынуть камень"));
+            Assert.AreEqual("Нет ведущего номера", TaskDialogPresenter.ExtractSequenceToken("Нет ведущего номера"));
+            Assert.AreEqual(string.Empty, TaskDialogPresenter.ExtractSequenceToken(""));
+        }
+
+        [Test]
+        public void GameData_AllRussianTemplatesHaveExplicitCorrectAnswers()
+        {
+            var db = new ContentDatabase();
+            db.LoadFromResources();
+
+            var russian = db.AllTemplates
+                .Where(t => t.id.StartsWith("TPL-RUS-", System.StringComparison.Ordinal))
+                .OrderBy(t => t.id)
+                .ToList();
+
+            Assert.AreEqual(10, russian.Count, "Ожидалось ровно 10 русских шаблонов TPL-RUS-01..10");
+
+            foreach (var tpl in russian)
+            {
+                Assert.IsFalse(string.IsNullOrWhiteSpace(tpl.correctAnswer), $"Шаблон {tpl.id} без correctAnswer");
+                Assert.AreNotEqual(tpl.formula, tpl.correctAnswer, $"Шаблон {tpl.id} использует формулу как ответ");
+            }
         }
     }
 }
