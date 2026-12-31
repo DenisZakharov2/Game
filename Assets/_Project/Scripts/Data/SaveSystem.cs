@@ -28,9 +28,9 @@ namespace TimeMachine.Data
             return GameState.CreateNewDefaultState();
         }
 
-        public void Save(SaveDataV1 data)
+        public bool Save(SaveDataV1 data)
         {
-            if (data == null) return;
+            if (data == null) return false;
             data.schemaVersion = GameConstants.GameplayTuning.CurrentSaveSchemaVersion;
             data.savedAtIsoUtc = DateTime.UtcNow.ToString("o");
 
@@ -38,21 +38,31 @@ namespace TimeMachine.Data
             string tmp = _primaryPath + ".tmp";
             try
             {
+                string dir = Path.GetDirectoryName(_primaryPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
                 File.WriteAllText(tmp, json, new UTF8Encoding(false));
                 if (File.Exists(_primaryPath))
                 {
-                    File.Copy(_primaryPath, _backupPath, true);
-                    File.Delete(_primaryPath);
+                    File.Replace(tmp, _primaryPath, _backupPath, ignoreMetadataErrors: true);
                 }
-                File.Move(tmp, _primaryPath);
+                else
+                {
+                    File.Move(tmp, _primaryPath);
+                }
+                return true;
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[SaveSystem] Ошибка сохранения: {ex.Message}");
+                Debug.LogError($"[SaveSystem] Ошибка сохранения '{_primaryPath}': {ex.Message}");
                 if (File.Exists(tmp))
                 {
-                    try { File.Delete(tmp); } catch { }
+                    try { File.Delete(tmp); } catch (Exception cleanupEx) { Debug.LogWarning($"[SaveSystem] Cleanup failed: {cleanupEx.Message}"); }
                 }
+                return false;
             }
         }
 
@@ -75,7 +85,14 @@ namespace TimeMachine.Data
                 string json = File.ReadAllText(path, Encoding.UTF8);
                 if (string.IsNullOrWhiteSpace(json)) return false;
                 data = JsonUtility.FromJson<SaveDataV1>(json);
-                return data != null;
+                if (data == null) return false;
+                if (data.schemaVersion <= 0 || data.schemaVersion > GameConstants.GameplayTuning.CurrentSaveSchemaVersion)
+                {
+                    Debug.LogWarning($"[SaveSystem] Unsupported schemaVersion {data.schemaVersion} in '{path}'.");
+                    data = null;
+                    return false;
+                }
+                return true;
             }
             catch
             {
