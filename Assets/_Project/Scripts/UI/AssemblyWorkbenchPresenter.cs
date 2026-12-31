@@ -84,6 +84,11 @@ namespace TimeMachine.UI
             if (dragGhostRect != null) dragGhostRect.gameObject.SetActive(false);
         }
 
+        private void OnDestroy()
+        {
+            BindController(null);
+        }
+
         public void BindController(AssemblyPuzzleController controller)
         {
             if (_controller != null)

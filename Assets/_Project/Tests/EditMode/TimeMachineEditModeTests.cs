@@ -5,6 +5,8 @@ using NUnit.Framework;
 using TimeMachine.Core;
 using TimeMachine.Data;
 using TimeMachine.Education;
+using TimeMachine.Gameplay;
+using TimeMachine.Quests;
 using TimeMachine.UI;
 using UnityEngine;
 
@@ -50,20 +52,73 @@ namespace TimeMachine.Tests.EditMode
             state.AddXp(100);
             var engine = new TaskEngine(state);
 
-            var task = new TaskData
+            // 1. numberWithUnit
+            var numTask = new TaskData
             {
                 id = "T-MATH-01",
                 answerType = "numberWithUnit",
                 correctAnswer = "150 м",
                 acceptedVariants = new[] { "150 м", "150", "150 метров", "сто пятьдесят" }
             };
-
-            var wrongRes = engine.Evaluate(task, "15000 см", 0, false);
-            Assert.IsFalse(wrongRes.isCorrect);
+            Assert.IsFalse(engine.Evaluate(numTask, "15000 см", 0, false).isCorrect);
             Assert.AreEqual(100, state.Data.totalXp, "Очки XP не должны уменьшаться при ошибке!");
+            Assert.IsTrue(engine.Evaluate(numTask, "150 метров", 1, false).isCorrect);
 
-            var okRes = engine.Evaluate(task, "150 метров", 1, false);
-            Assert.IsTrue(okRes.isCorrect);
+            // 2. text (including ё -> е normalization)
+            var textTask = new TaskData
+            {
+                id = "T-TEXT-TEST",
+                answerType = "text",
+                correctAnswer = "завершён"
+            };
+            Assert.IsTrue(engine.Evaluate(textTask, "Завершен", 0, false).isCorrect);
+            Assert.IsFalse(engine.Evaluate(textTask, "начат", 0, false).isCorrect);
+
+            // 3. choice (full option text or leading letter)
+            var choiceTask = new TaskData
+            {
+                id = "T-CHOICE-TEST",
+                answerType = "choice",
+                correctAnswer = "А) Верный вариант",
+                options = new[] { "А) Верный вариант", "Б) Неверный вариант" }
+            };
+            Assert.IsTrue(engine.Evaluate(choiceTask, "А) Верный вариант", 0, false).isCorrect);
+            Assert.IsTrue(engine.Evaluate(choiceTask, "а", 0, false).isCorrect);
+            Assert.IsFalse(engine.Evaluate(choiceTask, "Б", 0, false).isCorrect);
+
+            // 4. sequence
+            var seqTask = new TaskData
+            {
+                id = "T-SEQ-TEST",
+                answerType = "sequence",
+                correctAnswer = "1, 2, 3, 4"
+            };
+            Assert.IsTrue(engine.Evaluate(seqTask, "1, 2, 3, 4", 0, false).isCorrect);
+            Assert.IsTrue(engine.Evaluate(seqTask, "1-2-3-4", 0, false).isCorrect);
+            Assert.IsFalse(engine.Evaluate(seqTask, "4, 3, 2, 1", 0, false).isCorrect);
+
+            // 5. stress (case-sensitive stressed vowel)
+            var stressTask = new TaskData
+            {
+                id = "T-STRESS-TEST",
+                answerType = "stress",
+                correctAnswer = "квартАл"
+            };
+            Assert.IsTrue(engine.Evaluate(stressTask, "квартАл", 0, false).isCorrect);
+            Assert.IsFalse(engine.Evaluate(stressTask, "квАртал", 0, false).isCorrect);
+
+            // 6. wordAssembly (hyphens and spaces ignored)
+            var wordTask = new TaskData
+            {
+                id = "T-WORD-TEST",
+                answerType = "wordAssembly",
+                correctAnswer = "пере-ул-ок"
+            };
+            Assert.IsTrue(engine.Evaluate(wordTask, "пере-ул-ок", 0, false).isCorrect);
+            Assert.IsTrue(engine.Evaluate(wordTask, "переулок", 0, false).isCorrect);
+            Assert.IsFalse(engine.Evaluate(wordTask, "ул-пере-ок", 0, false).isCorrect);
+
+            Assert.AreEqual(100, state.Data.totalXp, "TaskEngine.Evaluate не должен штрафовать XP ни в одном режиме.");
         }
 
         [Test]
@@ -135,6 +190,91 @@ namespace TimeMachine.Tests.EditMode
             {
                 Assert.IsFalse(string.IsNullOrWhiteSpace(tpl.correctAnswer), $"Шаблон {tpl.id} без correctAnswer");
                 Assert.AreNotEqual(tpl.formula, tpl.correctAnswer, $"Шаблон {tpl.id} использует формулу как ответ");
+            }
+        }
+
+        [Test]
+        public void TaskGenerator_AllRussianTemplates_ProduceExplicitNonFormulaAnswers()
+        {
+            var db = new ContentDatabase();
+            db.LoadFromResources();
+            var generator = new TaskGenerator();
+
+            var russian = db.AllTemplates
+                .Where(t => t.id.StartsWith("TPL-RUS-", StringComparison.Ordinal))
+                .OrderBy(t => t.id)
+                .ToList();
+
+            Assert.AreEqual(10, russian.Count);
+            foreach (var tpl in russian)
+            {
+                var inst = generator.GenerateFromTemplate(tpl, 42);
+                Assert.IsNotNull(inst, $"Не удалось сгенерировать задачу из {tpl.id}");
+                Assert.AreEqual(tpl.correctAnswer, inst.correctAnswer, $"Ответ {tpl.id} должен совпадать с correctAnswer");
+                Assert.AreNotEqual(tpl.formula, inst.correctAnswer, $"Ответ {tpl.id} не должен быть формулой");
+            }
+
+            Assert.IsTrue(db.TryGetTemplate("TPL-RUS-10", out TemplateData tpl10));
+            Assert.AreEqual("text", tpl10.answerType);
+            Assert.AreEqual("е", tpl10.correctAnswer);
+        }
+
+        [Test]
+        public void QuestRunner_BlocksLockedAndUnknownQuests_WithoutPollutingState()
+        {
+            var db = new ContentDatabase();
+            db.LoadFromResources();
+            var state = new GameState(GameState.CreateNewDefaultState());
+            var runner = new QuestRunner(db, state, new InventorySystem(state), new LoreJournal(db, state), null);
+            runner.Initialize();
+
+            int questCountBefore = state.Data.quests.Count;
+
+            Assert.IsFalse(runner.IsQuestOpen("Q-02"));
+            Assert.IsFalse(runner.TryStartQuest("Q-02"), "Locked квест Q-02 нельзя запускать");
+            Assert.IsFalse(runner.CompleteQuest("Q-02"), "Locked квест Q-02 нельзя завершать");
+
+            Assert.IsFalse(runner.IsQuestOpen("Q-UNKNOWN-99"));
+            Assert.IsFalse(runner.TryStartQuest("Q-UNKNOWN-99"), "Неизвестный квест нельзя запускать");
+            Assert.IsFalse(runner.CompleteQuest("Q-UNKNOWN-99"), "Неизвестный квест нельзя завершать");
+
+            Assert.AreEqual(questCountBefore, state.Data.quests.Count,
+                "Отклонённые запросы не должны добавлять записи в state.Data.quests");
+        }
+
+        [Test]
+        public void AssemblyWorkbenchPresenter_OnDestroy_UnsubscribesFromController()
+        {
+            var controllerGo = new GameObject("TestAssemblyController");
+            var presenterGo = new GameObject("TestWorkbenchPresenter");
+            try
+            {
+                var controller = controllerGo.AddComponent<AssemblyPuzzleController>();
+                var presenter = presenterGo.AddComponent<AssemblyWorkbenchPresenter>();
+                presenter.BindController(controller);
+
+                var onDestroy = typeof(AssemblyWorkbenchPresenter).GetMethod(
+                    "OnDestroy",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.IsNotNull(onDestroy, "AssemblyWorkbenchPresenter должен иметь OnDestroy");
+                onDestroy.Invoke(presenter, null);
+
+                var stateField = typeof(AssemblyPuzzleController).GetField(
+                    "OnAssemblyStateUpdated",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var feedbackField = typeof(AssemblyPuzzleController).GetField(
+                    "OnAssemblyFeedbackMessage",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.IsNotNull(stateField, "Поле события OnAssemblyStateUpdated должно существовать");
+                Assert.IsNotNull(feedbackField, "Поле события OnAssemblyFeedbackMessage должно существовать");
+
+                Assert.IsNull(stateField?.GetValue(controller), "OnAssemblyStateUpdated должен быть отписан в OnDestroy");
+                Assert.IsNull(feedbackField?.GetValue(controller), "OnAssemblyFeedbackMessage должен быть отписан в OnDestroy");
+            }
+            finally
+            {
+                if (presenterGo != null) UnityEngine.Object.DestroyImmediate(presenterGo);
+                if (controllerGo != null) UnityEngine.Object.DestroyImmediate(controllerGo);
             }
         }
     }

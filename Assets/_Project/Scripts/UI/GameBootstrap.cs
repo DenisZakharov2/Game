@@ -41,6 +41,8 @@ namespace TimeMachine.UI
         private QuestRunner _questRunner;
 
         private readonly Dictionary<string, string> _localizationRu = new Dictionary<string, string>(512);
+        private readonly List<InteractableObject> _workbenchInteractables = new List<InteractableObject>(4);
+        private readonly List<InteractableObject> _timeJumpInteractables = new List<InteractableObject>(4);
 
         public IReadOnlyDictionary<string, string> LocalizationRu => _localizationRu;
 
@@ -76,6 +78,7 @@ namespace TimeMachine.UI
         {
             GameEventBus.OnTaskCompleted -= HandleTaskCompleted;
             GameEventBus.OnQuestStateChanged -= HandleQuestStateChanged;
+            UnsubscribeInteractables();
         }
 
         private void Start()
@@ -192,6 +195,7 @@ namespace TimeMachine.UI
                 }
             }
 
+            UnsubscribeInteractables();
             InteractableObject[] interactables = FindObjectsByType<InteractableObject>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < interactables.Length; i++)
             {
@@ -199,13 +203,38 @@ namespace TimeMachine.UI
                 if (interactable == null) continue;
                 if (string.Equals(interactable.InteractionId, "INT_Workbench", System.StringComparison.Ordinal))
                 {
+                    interactable.OnInteracted -= HandleWorkbenchInteraction;
                     interactable.OnInteracted += HandleWorkbenchInteraction;
+                    _workbenchInteractables.Add(interactable);
                 }
                 else if (string.Equals(interactable.InteractionId, "INT_TimeJump", System.StringComparison.Ordinal))
                 {
+                    interactable.OnInteracted -= HandleTimeJumpInteraction;
                     interactable.OnInteracted += HandleTimeJumpInteraction;
+                    _timeJumpInteractables.Add(interactable);
                 }
             }
+        }
+
+        private void UnsubscribeInteractables()
+        {
+            for (int i = 0; i < _workbenchInteractables.Count; i++)
+            {
+                if (_workbenchInteractables[i] != null)
+                {
+                    _workbenchInteractables[i].OnInteracted -= HandleWorkbenchInteraction;
+                }
+            }
+            _workbenchInteractables.Clear();
+
+            for (int i = 0; i < _timeJumpInteractables.Count; i++)
+            {
+                if (_timeJumpInteractables[i] != null)
+                {
+                    _timeJumpInteractables[i].OnInteracted -= HandleTimeJumpInteraction;
+                }
+            }
+            _timeJumpInteractables.Clear();
         }
 
         private void HandleWorkbenchInteraction()

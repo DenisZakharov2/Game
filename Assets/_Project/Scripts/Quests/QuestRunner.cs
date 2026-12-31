@@ -62,8 +62,17 @@ namespace TimeMachine.Quests
 
         public bool TryStartQuest(string questId)
         {
-            QuestProgressEntry entry = FindOrCreateEntry(questId);
-            if (entry == null || entry.status == QuestStatus.Completed) return false;
+            if (string.IsNullOrWhiteSpace(questId) || !_database.TryGetQuest(questId, out _))
+            {
+                return false;
+            }
+
+            QuestProgressEntry entry = FindEntry(questId);
+            if (entry == null || entry.status == QuestStatus.Locked || entry.status == QuestStatus.Completed)
+            {
+                return false;
+            }
+
             entry.status = QuestStatus.Active;
             GameEventBus.RaiseQuestStateChanged(questId);
             return true;
@@ -71,8 +80,16 @@ namespace TimeMachine.Quests
 
         public bool CompleteQuest(string questId)
         {
-            QuestProgressEntry entry = FindOrCreateEntry(questId);
-            if (entry == null || entry.status == QuestStatus.Completed) return false;
+            if (string.IsNullOrWhiteSpace(questId) || !_database.TryGetQuest(questId, out _))
+            {
+                return false;
+            }
+
+            QuestProgressEntry entry = FindEntry(questId);
+            if (entry == null || entry.status == QuestStatus.Locked || entry.status == QuestStatus.Completed)
+            {
+                return false;
+            }
 
             entry.status = QuestStatus.Completed;
 
@@ -136,17 +153,32 @@ namespace TimeMachine.Quests
             return "Свободный режим: исследование Большой Охты";
         }
 
-        private QuestProgressEntry FindOrCreateEntry(string questId)
+        private QuestProgressEntry FindEntry(string questId)
         {
-            if (string.IsNullOrWhiteSpace(questId)) return null;
+            if (string.IsNullOrWhiteSpace(questId) || _state == null || _state.Data == null || _state.Data.quests == null)
+            {
+                return null;
+            }
             for (int i = 0; i < _state.Data.quests.Count; i++)
             {
-                if (string.Equals(_state.Data.quests[i].questId, questId, StringComparison.Ordinal))
+                QuestProgressEntry entry = _state.Data.quests[i];
+                if (entry != null && string.Equals(entry.questId, questId, StringComparison.Ordinal))
                 {
-                    return _state.Data.quests[i];
+                    return entry;
                 }
             }
-            var created = new QuestProgressEntry { questId = questId, status = QuestStatus.Available };
+            return null;
+        }
+
+        private QuestProgressEntry FindOrCreateEntry(string questId)
+        {
+            QuestProgressEntry existing = FindEntry(questId);
+            if (existing != null) return existing;
+            if (string.IsNullOrWhiteSpace(questId) || !_database.TryGetQuest(questId, out _))
+            {
+                return null;
+            }
+            var created = new QuestProgressEntry { questId = questId, status = QuestStatus.Locked };
             _state.Data.quests.Add(created);
             return created;
         }

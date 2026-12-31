@@ -139,10 +139,51 @@ namespace TimeMachine.Tests.EditMode
 
             Assert.IsTrue(freeRoam.TryStartMathPracticeTask(out GeneratedTaskInstance mathTask));
             Assert.IsNotNull(mathTask);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(mathTask.correctAnswer), "Сгенерированная math-задача должна иметь ответ");
             Assert.IsTrue(freeRoam.TryStartRussianPracticeTask(out GeneratedTaskInstance rusTask));
             Assert.IsNotNull(rusTask);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(rusTask.correctAnswer), "Сгенерированная rus-задача должна иметь ответ");
 
             UnityEngine.Object.DestroyImmediate(go);
+        }
+
+        [Test]
+        public void GameBootstrap_OnDestroy_UnsubscribesInteractableEvents()
+        {
+            int vSyncBefore = QualitySettings.vSyncCount;
+            var workbenchGo = new GameObject("TestWorkbenchInteractable");
+            var interactable = workbenchGo.AddComponent<InteractableObject>();
+            var idField = typeof(InteractableObject).GetField("interactionId", BindingFlags.NonPublic | BindingFlags.Instance);
+            idField?.SetValue(interactable, "INT_Workbench");
+
+            var bootstrapGo = new GameObject("TestBootstrapUnsub");
+            var bootstrap = bootstrapGo.AddComponent<GameBootstrap>();
+            try
+            {
+                typeof(GameBootstrap)
+                    .GetMethod("Awake", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .Invoke(bootstrap, null);
+
+                var eventField = typeof(InteractableObject).GetField("OnInteracted", BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.IsNotNull(eventField?.GetValue(interactable), "Awake должен подписаться на INT_Workbench");
+
+                var onDestroy = typeof(GameBootstrap).GetMethod("OnDestroy", BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.IsNotNull(onDestroy, "GameBootstrap должен иметь OnDestroy");
+                onDestroy.Invoke(bootstrap, null);
+                Assert.IsNull(eventField?.GetValue(interactable), "OnDestroy должен отписаться от INT_Workbench");
+            }
+            finally
+            {
+                if (bootstrapGo != null) UnityEngine.Object.DestroyImmediate(bootstrapGo);
+                if (workbenchGo != null) UnityEngine.Object.DestroyImmediate(workbenchGo);
+                QualitySettings.vSyncCount = vSyncBefore;
+                string dataPath = Application.persistentDataPath;
+                foreach (var file in new[] { "save_v1.json", "save_v1.json.bak" })
+                {
+                    var path = Path.Combine(dataPath, file);
+                    if (File.Exists(path)) File.Delete(path);
+                }
+            }
         }
 
         [Test]
@@ -168,6 +209,7 @@ namespace TimeMachine.Tests.EditMode
         [Test]
         public void Quest_Q01_StaysActiveUntilAllItsTasksAreSolved()
         {
+            int vSyncBefore = QualitySettings.vSyncCount;
             var go = new GameObject("TestBootstrap");
             var bootstrap = go.AddComponent<GameBootstrap>();
             try
@@ -195,6 +237,7 @@ namespace TimeMachine.Tests.EditMode
             finally
             {
                 UnityEngine.Object.DestroyImmediate(go);
+                QualitySettings.vSyncCount = vSyncBefore;
                 string dataPath = Application.persistentDataPath;
                 foreach (var file in new[] { "save_v1.json", "save_v1.json.bak" })
                 {
