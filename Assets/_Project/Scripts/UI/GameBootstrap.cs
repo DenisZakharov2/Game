@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using TimeMachine.Core;
 using TimeMachine.Data;
@@ -236,6 +238,12 @@ namespace TimeMachine.UI
             }
 
             string questId = task.questId;
+            if (!AreAllQuestTasksSolved(questId))
+            {
+                RefreshHud();
+                return;
+            }
+
             bool completedNow = _questRunner.CompleteQuest(questId);
             if (!completedNow)
             {
@@ -255,6 +263,19 @@ namespace TimeMachine.UI
                     epilogueSummaryPresenter.ShowEpilogue();
                 }
             }
+        }
+
+        private bool AreAllQuestTasksSolved(string questId)
+        {
+            if (_database == null || _gameState == null || _gameState.Data == null) return false;
+            foreach (var task in _database.AllTasks)
+            {
+                if (!string.Equals(task.questId, questId, System.StringComparison.Ordinal)) continue;
+                bool solved = _gameState.Data.attempts.Any(a =>
+                    string.Equals(a.taskId, task.id, System.StringComparison.Ordinal) && a.isCorrect);
+                if (!solved) return false;
+            }
+            return true;
         }
 
         private void HandleQuestStateChanged(string questId)
