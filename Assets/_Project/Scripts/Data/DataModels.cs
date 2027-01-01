@@ -42,6 +42,7 @@ namespace TimeMachine.Data
         public string formula;
         public string correctAnswer;
         public string[] contexts;
+        public string[] options;
     }
 
     [Serializable]

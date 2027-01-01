@@ -11,6 +11,8 @@ namespace TimeMachine.Education
         public string fgosTopic;
         public string questionText;
         public string correctAnswer;
+        public string answerType;
+        public string[] options = new string[0];
     }
 
     public class TaskGenerator
@@ -81,14 +83,87 @@ namespace TimeMachine.Education
                 answer = $"{answer} {template.unit}".Trim();
             }
 
+            string answerType = template.answerType ?? string.Empty;
+
             return new GeneratedTaskInstance
             {
                 templateId = template.id,
                 subject = template.subject,
                 fgosTopic = template.fgosTopic,
                 questionText = question,
-                correctAnswer = answer
+                correctAnswer = answer,
+                answerType = answerType,
+                options = BuildOptions(template, answerType, answer)
             };
+        }
+
+        private static string[] BuildOptions(TemplateData template, string answerType, string correctAnswer)
+        {
+            if (template.options != null && template.options.Length > 0)
+            {
+                return (string[])template.options.Clone();
+            }
+
+            if (answerType == "choice" || answerType == "wordAssembly")
+            {
+                return BuildDeterministicOptions(correctAnswer);
+            }
+
+            return new string[0];
+        }
+
+        private static string[] BuildDeterministicOptions(string correctAnswer)
+        {
+            string correct = string.IsNullOrWhiteSpace(correctAnswer) ? "0" : correctAnswer;
+            var distractors = new List<string>(3);
+
+            if (int.TryParse(correct, out int number))
+            {
+                int delta = 1;
+                while (distractors.Count < 3)
+                {
+                    AddDistractor(distractors, correct, (number + delta).ToString());
+                    if (distractors.Count < 3 && number - delta >= 0)
+                    {
+                        AddDistractor(distractors, correct, (number - delta).ToString());
+                    }
+                    delta++;
+                }
+            }
+            else
+            {
+                for (int i = 1; distractors.Count < 3; i++)
+                {
+                    AddDistractor(distractors, correct, correct + " " + i);
+                }
+            }
+
+            int correctIndex = StableSlot(correct);
+            var result = new string[4];
+            int next = 0;
+            for (int i = 0; i < result.Length; i++)
+            {
+                result[i] = i == correctIndex ? correct : distractors[next++];
+            }
+            return result;
+        }
+
+        private static void AddDistractor(List<string> distractors, string correct, string candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return;
+            if (candidate == correct) return;
+            if (distractors.Contains(candidate)) return;
+            distractors.Add(candidate);
+        }
+
+        private static int StableSlot(string correct)
+        {
+            int sum = 0;
+            for (int i = 0; i < correct.Length; i++)
+            {
+                sum = (sum + correct[i]) % 4;
+            }
+            return sum;
         }
 
         private static string ComputeAnswer(

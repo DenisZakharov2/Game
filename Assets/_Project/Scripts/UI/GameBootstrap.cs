@@ -39,6 +39,7 @@ namespace TimeMachine.UI
         private TaskGenerator _taskGenerator;
         private LoreJournal _loreJournal;
         private QuestRunner _questRunner;
+        private FreeRoamController _taskDialogSource;
 
         private readonly Dictionary<string, string> _localizationRu = new Dictionary<string, string>(512);
         private readonly List<InteractableObject> _workbenchInteractables = new List<InteractableObject>(4);
@@ -79,6 +80,7 @@ namespace TimeMachine.UI
             GameEventBus.OnTaskCompleted -= HandleTaskCompleted;
             GameEventBus.OnQuestStateChanged -= HandleQuestStateChanged;
             UnsubscribeInteractables();
+            UnbindPracticeTaskDialog();
         }
 
         private void Start()
@@ -213,6 +215,42 @@ namespace TimeMachine.UI
                     interactable.OnInteracted += HandleTimeJumpInteraction;
                     _timeJumpInteractables.Add(interactable);
                 }
+            }
+            BindPracticeTaskDialog();
+        }
+
+        private void BindPracticeTaskDialog()
+        {
+            if (ReferenceEquals(_taskDialogSource, freeRoamController))
+            {
+                return;
+            }
+            if (_taskDialogSource != null)
+            {
+                _taskDialogSource.OnPracticeTaskGenerated -= HandlePracticeTaskGenerated;
+            }
+            _taskDialogSource = freeRoamController;
+            if (_taskDialogSource != null)
+            {
+                _taskDialogSource.OnPracticeTaskGenerated -= HandlePracticeTaskGenerated;
+                _taskDialogSource.OnPracticeTaskGenerated += HandlePracticeTaskGenerated;
+            }
+        }
+
+        private void UnbindPracticeTaskDialog()
+        {
+            if (_taskDialogSource != null)
+            {
+                _taskDialogSource.OnPracticeTaskGenerated -= HandlePracticeTaskGenerated;
+                _taskDialogSource = null;
+            }
+        }
+
+        private void HandlePracticeTaskGenerated(GeneratedTaskInstance instance)
+        {
+            if (taskDialogPresenter != null)
+            {
+                taskDialogPresenter.OpenTask(instance);
             }
         }
 

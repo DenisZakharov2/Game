@@ -151,6 +151,19 @@ namespace TimeMachine.UI
 
         public void OpenTask(TaskData task)
         {
+            if (task == null)
+            {
+                return;
+            }
+            if (task.options == null)
+            {
+                task.options = new string[0];
+            }
+            if (task.answerType == null)
+            {
+                task.answerType = string.Empty;
+            }
+
             _currentTask = task;
             _hintsUsed = 0;
             _assembledTokens.Clear();
@@ -187,6 +200,26 @@ namespace TimeMachine.UI
             }
 
             SetupAnswerMode(task);
+        }
+
+        public void OpenTask(GeneratedTaskInstance task)
+        {
+            if (task == null)
+            {
+                return;
+            }
+
+            var data = new TaskData
+            {
+                id = task.templateId,
+                subject = task.subject,
+                fgosTopic = task.fgosTopic,
+                questionText = task.questionText,
+                correctAnswer = task.correctAnswer,
+                answerType = task.answerType ?? string.Empty,
+                options = task.options != null ? (string[])task.options.Clone() : new string[0]
+            };
+            OpenTask(data);
         }
 
         private void SetupAnswerMode(TaskData task)
